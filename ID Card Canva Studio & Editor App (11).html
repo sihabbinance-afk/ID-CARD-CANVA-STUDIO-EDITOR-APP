@@ -1,0 +1,3583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ID Card Canva Studio & Editor App</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Courier+Prime:wght@400;700&family=Inter:wght@300;400;500;600;700;800;900&family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Export Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            jamuna: {
+              blue: '#0052a5',
+              darkblue: '#003775',
+              cyan: '#00a3e0',
+              cream: '#fcfbf7',
+              textdark: '#0f172a'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'Montserrat', 'sans-serif'],
+            serif: ['Cinzel', 'serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --card-width-px: 204.1px;
+      --card-height-px: 323.5px;
+      --card-radius-px: 11px;
+      --card-bg: #fcfbf7;
+      --studio-zoom: 1.15;
+      --card-gap-px: 56px;
+    }
+
+    /* Background Grid Patterns */
+    .bg-grid-pattern {
+      background-size: 24px 24px;
+      background-image:
+        linear-gradient(to right, rgba(51, 65, 85, 0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(51, 65, 85, 0.22) 1px, transparent 1px);
+    }
+    .bg-grid-dense {
+      background-size: 12px 12px;
+      background-image:
+        linear-gradient(to right, rgba(59, 130, 246, 0.24) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(59, 130, 246, 0.24) 1px, transparent 1px);
+    }
+
+    /* CR-80 Standard ID Card Canvas */
+    .id-card-canvas {
+      width: var(--card-width-px, 204.1px);
+      height: var(--card-height-px, 323.5px);
+      border-radius: var(--card-radius-px, 11px);
+      position: relative;
+      background-color: var(--card-bg, #fcfbf7);
+      box-sizing: border-box;
+      overflow: hidden;
+      user-select: none;
+      box-shadow: 0 22px 42px -10px rgba(0, 0, 0, 0.6), 0 8px 18px -6px rgba(0, 0, 0, 0.35);
+      transition: box-shadow 0.2s ease, border-radius 0.2s ease;
+    }
+
+    /* Bleed & Safe Guides Overlay */
+    .card-guides-overlay::before {
+      content: '';
+      position: absolute;
+      inset: 8px;
+      border: 1px dashed rgba(16, 185, 129, 0.65);
+      border-radius: calc(var(--card-radius-px, 11px) - 4px);
+      pointer-events: none;
+      z-index: 80;
+    }
+
+    /* Zoom Wrapper inside Scrollable Viewport */
+    .card-zoom-target {
+      transform: scale(var(--studio-zoom, 1.15));
+      transform-origin: center center;
+      transition: transform 0.14s ease-out;
+    }
+
+    /* Card-to-Card Separation Container */
+    #print-area-target {
+      gap: var(--card-gap-px, 56px);
+      transition: gap 0.14s ease-out;
+    }
+
+    /* Interactive Canvas Element */
+    .studio-element {
+      position: absolute;
+      cursor: move;
+      touch-action: none;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.25;
+      user-select: none;
+    }
+    .studio-element.selected {
+      outline: 2px solid #3b82f6;
+      outline-offset: 1px;
+    }
+    .studio-element.locked {
+      cursor: not-allowed !important;
+    }
+    .studio-element.locked.selected {
+      outline: 2px dashed #ef4444 !important;
+    }
+
+    /* 8 Resize Handles */
+    .handle {
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      background: #ffffff;
+      border: 1.5px solid #2563eb;
+      border-radius: 50%;
+      z-index: 99;
+      display: none;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+    .studio-element.selected .handle {
+      display: block;
+    }
+    .studio-element.locked .handle {
+      display: none !important;
+    }
+
+    .handle-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+    .handle-n  { top: -5px; left: calc(50% - 4.5px); cursor: ns-resize; }
+    .handle-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+    .handle-e  { top: calc(50% - 4.5px); right: -5px; cursor: ew-resize; }
+    .handle-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+    .handle-s  { bottom: -5px; left: calc(50% - 4.5px); cursor: ns-resize; }
+    .handle-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+    .handle-w  { top: calc(50% - 4.5px); left: -5px; cursor: ew-resize; }
+
+    /* Rotation Handle */
+    .handle-rotate {
+      position: absolute;
+      top: -22px;
+      left: calc(50% - 5px);
+      width: 10px;
+      height: 10px;
+      background: #2563eb;
+      border: 1.5px solid #ffffff;
+      border-radius: 50%;
+      cursor: grab;
+      display: none;
+      z-index: 99;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+    .handle-rotate-line {
+      position: absolute;
+      top: -14px;
+      left: calc(50% - 0.5px);
+      width: 1px;
+      height: 10px;
+      background: #2563eb;
+      display: none;
+      z-index: 98;
+    }
+    .studio-element.selected .handle-rotate,
+    .studio-element.selected .handle-rotate-line {
+      display: block;
+    }
+
+    /* Quick Delete Button */
+    .floating-delete-btn {
+      position: absolute;
+      top: -26px;
+      right: -8px;
+      width: 20px;
+      height: 20px;
+      background: #dc2626;
+      color: #ffffff;
+      border-radius: 50%;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      cursor: pointer;
+      z-index: 100;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .floating-delete-btn:hover {
+      background: #b91c1c;
+      transform: scale(1.12);
+    }
+    .studio-element.selected .floating-delete-btn {
+      display: flex;
+    }
+
+    /* Printable Crop Marks */
+    .crop-mark-wrapper {
+      position: relative;
+      padding: 18px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .crop-mark {
+      position: absolute;
+      border-color: #64748b;
+      border-style: solid;
+      pointer-events: none;
+    }
+    .crop-tl { top: 2px; left: 2px; width: 14px; height: 14px; border-width: 1.5px 0 0 1.5px; }
+    .crop-tr { top: 2px; right: 2px; width: 14px; height: 14px; border-width: 1.5px 1.5px 0 0; }
+    .crop-bl { bottom: 2px; left: 2px; width: 14px; height: 14px; border-width: 0 0 1.5px 1.5px; }
+    .crop-br { bottom: 2px; right: 2px; width: 14px; height: 14px; border-width: 0 1.5px 1.5px 0; }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090d16; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    /* Print Stylesheet */
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #print-area-target, #print-area-target * {
+        visibility: visible !important;
+      }
+      #print-area-target {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 15mm !important;
+        background: #ffffff !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        align-items: center !important;
+        gap: 24px !important;
+      }
+      .card-zoom-target {
+        transform: scale(1) !important;
+      }
+      .card-guides-overlay::before {
+        display: none !important;
+      }
+      .studio-element {
+        outline: none !important;
+      }
+      .handle, .handle-rotate, .handle-rotate-line, .floating-delete-btn {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans h-screen flex flex-col antialiased select-none overflow-hidden">
+
+  <!-- ================= TOP MAIN HEADER ================= -->
+  <header class="bg-slate-950 border-b border-slate-800/80 h-14 px-4 flex items-center justify-between z-40 flex-none gap-2">
+    <div class="flex items-center space-x-3 shrink-0">
+      <div class="bg-gradient-to-r from-blue-600 to-cyan-500 text-white p-2 rounded-xl text-sm font-black shadow-lg shadow-blue-500/20">
+        <i class="fa-solid fa-id-card"></i>
+      </div>
+      <div>
+        <h1 class="font-extrabold text-sm sm:text-base tracking-wide text-white leading-none">ID Card Canva Studio & Editor App</h1>
+        <p class="text-[10px] text-slate-400 mt-0.5 hidden sm:block">CR-80 Standard (54mm × 85.6mm) • Multi-Page & Persistent Projects</p>
+      </div>
+    </div>
+
+    <!-- History & Guides Controls -->
+    <div class="flex items-center space-x-1.5 bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-800 text-xs overflow-x-auto">
+      <button id="btn-undo" title="Undo (Ctrl+Z)" disabled class="px-2.5 py-1.5 text-slate-300 hover:text-white disabled:opacity-40 hover:bg-slate-800 rounded-lg transition flex items-center gap-1 font-semibold shrink-0">
+        <i class="fa-solid fa-rotate-left text-blue-400"></i> <span>Undo</span>
+      </button>
+      <button id="btn-redo" title="Redo (Ctrl+Y)" disabled class="px-2.5 py-1.5 text-slate-300 hover:text-white disabled:opacity-40 hover:bg-slate-800 rounded-lg transition flex items-center gap-1 font-semibold shrink-0">
+        <i class="fa-solid fa-rotate-right text-blue-400"></i> <span>Redo</span>
+      </button>
+
+      <div class="w-px h-4 bg-slate-800 my-auto mx-0.5 shrink-0"></div>
+
+      <button id="btn-toggle-grid" title="Toggle Snap Grid" class="px-2.5 py-1.5 text-slate-300 hover:bg-slate-800 rounded-lg transition flex items-center gap-1 font-medium shrink-0">
+        <i class="fa-solid fa-border-top-left text-cyan-400"></i> <span class="hidden md:inline">Grid</span>
+      </button>
+      <button id="btn-toggle-guides" title="Toggle Bleed & Safe Guides" class="px-2.5 py-1.5 text-slate-300 hover:bg-slate-800 rounded-lg transition flex items-center gap-1 font-medium shrink-0">
+        <i class="fa-solid fa-vector-square text-emerald-400"></i> <span class="hidden md:inline">Guides</span>
+      </button>
+      <button id="btn-toggle-crop" title="Toggle Printable Crop Marks" class="px-2.5 py-1.5 text-slate-300 hover:bg-slate-800 rounded-lg transition flex items-center gap-1 font-medium shrink-0">
+        <i class="fa-solid fa-crop-simple text-amber-400"></i> <span class="hidden md:inline">Crop Marks</span>
+      </button>
+    </div>
+
+    <!-- Project, Print & Export Actions -->
+    <div class="flex items-center space-x-2 shrink-0">
+      <button id="btn-open-projects" title="Open Saved Projects" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-cyan-300 text-xs font-bold rounded-xl border border-cyan-800/80 transition flex items-center gap-1.5 shadow-sm">
+        <i class="fa-solid fa-folder-open text-cyan-400"></i> <span class="hidden sm:inline">Projects</span>
+      </button>
+
+      <button id="btn-open-print" title="Direct Print Setup" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-md shadow-indigo-600/30 transition flex items-center gap-1.5">
+        <i class="fa-solid fa-print"></i> <span class="hidden sm:inline">Direct Print</span>
+      </button>
+
+      <button id="btn-export-png" title="Export High-Res PNG" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow-md shadow-blue-600/30 transition flex items-center gap-1.5">
+        <i class="fa-solid fa-download"></i> <span>PNG</span>
+      </button>
+      <button id="btn-export-pdf" title="Export Printable PDF" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-md shadow-emerald-600/30 transition flex items-center gap-1.5">
+        <i class="fa-solid fa-file-pdf"></i> <span>PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= CONTEXTUAL ELEMENT PROPERTIES TOOLBAR ================= -->
+  <div id="context-toolbar" class="bg-slate-900 border-b border-slate-800 px-4 h-12 flex items-center space-x-3 text-xs overflow-x-auto z-30 flex-none select-none">
+    <span class="text-slate-400 font-medium text-[11px] shrink-0 flex items-center gap-1.5">
+      <i class="fa-solid fa-sliders text-blue-400"></i> Selected:
+    </span>
+    <span id="selected-type-badge" class="px-2.5 py-1 bg-slate-800 text-blue-400 text-[10px] font-bold rounded-md uppercase tracking-wider shrink-0 border border-slate-700/60">NONE</span>
+
+    <div class="w-px h-5 bg-slate-800 shrink-0"></div>
+
+    <button id="tool-btn-add-text" class="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg text-xs transition flex items-center gap-1 shrink-0 shadow-sm">
+      <i class="fa-solid fa-plus"></i> <span>Add Text</span>
+    </button>
+
+    <div class="w-px h-5 bg-slate-800 shrink-0"></div>
+
+    <!-- Typography Group -->
+    <div id="toolbar-text-group" class="flex items-center space-x-2 hidden shrink-0">
+      <select id="tool-font-family" title="Font Family" class="bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-blue-500 font-semibold">
+        <option value="Montserrat">Montserrat</option>
+        <option value="Cinzel">Cinzel (Bank Classic)</option>
+        <option value="Poppins">Poppins</option>
+        <option value="Roboto">Roboto</option>
+        <option value="Inter">Inter</option>
+        <option value="Courier Prime">Courier Monospace</option>
+        <option value="Arial">Arial Standard</option>
+      </select>
+
+      <div class="flex items-center bg-slate-950 border border-slate-700 rounded-lg p-0.5">
+        <button id="tool-btn-font-dec" title="Decrease Font Size" class="px-2 py-0.5 text-slate-400 hover:text-white font-bold hover:bg-slate-800 rounded">-</button>
+        <input type="number" id="tool-font-size" min="4" max="72" step="0.5" value="10" class="w-12 text-center bg-transparent text-xs text-white focus:outline-none font-bold">
+        <button id="tool-btn-font-inc" title="Increase Font Size" class="px-2 py-0.5 text-slate-400 hover:text-white font-bold hover:bg-slate-800 rounded">+</button>
+      </div>
+
+      <div class="flex items-center space-x-1">
+        <button id="tool-btn-bold" title="Bold" class="p-1 px-2.5 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg font-bold text-slate-200">B</button>
+        <button id="tool-btn-italic" title="Italic" class="p-1 px-2.5 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg italic text-slate-200">I</button>
+        <button id="tool-btn-underline" title="Underline" class="p-1 px-2.5 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg underline text-slate-200">U</button>
+        <button id="tool-btn-uppercase" title="Convert to Uppercase" class="p-1 px-2 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg text-[10px] font-bold text-slate-200">AA</button>
+      </div>
+
+      <div class="flex items-center space-x-1 border-l border-slate-800 pl-2">
+        <button id="tool-btn-align-left" title="Align Left" class="p-1 px-2 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg text-slate-300"><i class="fa-solid fa-align-left"></i></button>
+        <button id="tool-btn-align-center" title="Align Center" class="p-1 px-2 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg text-slate-300"><i class="fa-solid fa-align-center"></i></button>
+        <button id="tool-btn-align-right" title="Align Right" class="p-1 px-2 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg text-slate-300"><i class="fa-solid fa-align-right"></i></button>
+      </div>
+    </div>
+
+    <!-- Color, Stroke & Rotation Group -->
+    <div id="toolbar-colors-group" class="flex items-center space-x-3 shrink-0">
+      <div class="flex items-center space-x-1.5" title="Text / Icon Color">
+        <span class="text-[10px] text-slate-400 font-semibold">Color:</span>
+        <input type="color" id="tool-color-text" value="#0f172a" class="w-6 h-6 rounded cursor-pointer bg-transparent border border-slate-700">
+      </div>
+
+      <div class="flex items-center space-x-1.5" title="Shape Fill Color">
+        <span class="text-[10px] text-slate-400 font-semibold">Fill:</span>
+        <input type="color" id="tool-color-bg" value="#0052a5" class="w-6 h-6 rounded cursor-pointer bg-transparent border border-slate-700">
+      </div>
+
+      <div class="flex items-center space-x-1.5" title="Border Stroke Color & Width">
+        <span class="text-[10px] text-slate-400 font-semibold">Stroke:</span>
+        <input type="color" id="tool-color-border" value="#0f172a" class="w-6 h-6 rounded cursor-pointer bg-transparent border border-slate-700">
+        <input type="number" id="tool-border-width" min="0" max="10" step="0.5" value="0" class="w-10 bg-slate-950 border border-slate-700 text-center rounded-lg text-xs font-bold text-white focus:outline-none">
+      </div>
+
+      <div class="flex items-center space-x-1" title="Rotation Degrees">
+        <span class="text-[10px] text-slate-400 font-semibold">Rot:</span>
+        <input type="number" id="tool-rotation-deg" min="-360" max="360" step="1" value="0" class="w-12 bg-slate-950 border border-slate-700 text-center rounded-lg text-xs font-bold text-cyan-300 focus:outline-none">
+      </div>
+    </div>
+
+    <div class="w-px h-5 bg-slate-800 shrink-0"></div>
+
+    <!-- Position & Size Inputs (mm) -->
+    <div class="flex items-center space-x-1.5 text-[11px] text-slate-300 shrink-0 font-medium">
+      <span class="text-slate-400">W:</span>
+      <input type="number" id="tool-pos-w-mm" step="0.5" class="w-12 bg-slate-950 border border-slate-700 text-center rounded-lg text-xs text-blue-400 font-bold focus:outline-none"> <span class="text-slate-500 text-[10px]">mm</span>
+
+      <span class="text-slate-400 ml-1">H:</span>
+      <input type="number" id="tool-pos-h-mm" step="0.5" class="w-12 bg-slate-950 border border-slate-700 text-center rounded-lg text-xs text-blue-400 font-bold focus:outline-none"> <span class="text-slate-500 text-[10px]">mm</span>
+
+      <span class="text-slate-400 ml-1">X:</span>
+      <input type="number" id="tool-pos-x-mm" step="0.5" class="w-11 bg-slate-950 border border-slate-700 text-center rounded-lg text-xs focus:outline-none"> <span class="text-slate-500 text-[10px]">mm</span>
+
+      <span class="text-slate-400 ml-1">Y:</span>
+      <input type="number" id="tool-pos-y-mm" step="0.5" class="w-11 bg-slate-950 border border-slate-700 text-center rounded-lg text-xs focus:outline-none"> <span class="text-slate-500 text-[10px]">mm</span>
+    </div>
+
+    <div class="w-px h-5 bg-slate-800 shrink-0"></div>
+
+    <!-- Layer & Object Actions -->
+    <div class="flex items-center space-x-2 shrink-0">
+      <button id="tool-btn-edit-photo" title="Crop & Edit Selected Photo" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg flex items-center gap-1 shadow-sm transition hidden">
+        <i class="fa-solid fa-crop-simple"></i> <span>Edit Photo</span>
+      </button>
+
+      <button id="tool-btn-forward" title="Bring Layer Forward" class="px-2.5 py-1 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg text-slate-200 flex items-center gap-1 font-semibold">
+        <i class="fa-solid fa-angle-up text-blue-400"></i> <span>Forward</span>
+      </button>
+      <button id="tool-btn-backward" title="Send Layer Backward" class="px-2.5 py-1 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg text-slate-200 flex items-center gap-1 font-semibold">
+        <i class="fa-solid fa-angle-down text-blue-400"></i> <span>Backward</span>
+      </button>
+      <button id="tool-btn-duplicate" title="Duplicate Selected Element" class="px-2.5 py-1 bg-slate-950 border border-slate-700 hover:bg-slate-800 text-cyan-400 rounded-lg flex items-center gap-1 font-semibold">
+        <i class="fa-solid fa-clone"></i> <span>Duplicate</span>
+      </button>
+      <button id="tool-btn-lock" title="Lock / Unlock Selected Element" class="px-2.5 py-1 bg-slate-950 border border-slate-700 hover:bg-slate-800 rounded-lg flex items-center gap-1 font-semibold">
+        <i class="fa-solid fa-lock-open"></i> <span>Lock</span>
+      </button>
+
+      <button id="btn-delete-selected" title="Delete Selected Element (Delete / Backspace)" class="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg font-bold flex items-center gap-1.5 transition shadow-sm shadow-red-600/40">
+        <i class="fa-solid fa-trash-can"></i> <span>Delete</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= MAIN WORKSPACE BODY ================= -->
+  <div class="flex-1 flex min-h-0 overflow-hidden relative">
+
+    <!-- LEFT NAVIGATION RAIL (72px) -->
+    <nav class="w-[72px] bg-slate-950 border-r border-slate-800 flex flex-col items-center py-3 space-y-2.5 z-30 shrink-0 select-none overflow-y-auto">
+      <button id="rail-btn-designs" class="w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent shrink-0">
+        <i class="fa-solid fa-palette text-lg"></i>
+        <span>Templates</span>
+      </button>
+
+      <button id="rail-btn-text" class="w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent shrink-0">
+        <i class="fa-solid fa-font text-lg"></i>
+        <span>Text & Info</span>
+      </button>
+
+      <button id="rail-btn-symbols" class="w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent shrink-0">
+        <i class="fa-solid fa-shapes text-lg"></i>
+        <span>MS Symbols</span>
+      </button>
+
+      <button id="rail-btn-uploads" class="w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent shrink-0">
+        <i class="fa-solid fa-cloud-arrow-up text-lg"></i>
+        <span>Uploads</span>
+      </button>
+
+      <button id="rail-btn-pages" class="w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent shrink-0">
+        <i class="fa-solid fa-cubes text-lg"></i>
+        <span>Pages & Save</span>
+      </button>
+
+      <button id="rail-btn-size" class="w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent shrink-0">
+        <i class="fa-solid fa-ruler-combined text-lg"></i>
+        <span>Size (mm)</span>
+      </button>
+
+      <button id="rail-btn-layers" class="w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent shrink-0">
+        <i class="fa-solid fa-layer-group text-lg"></i>
+        <span>Layers</span>
+      </button>
+    </nav>
+
+    <!-- COLLAPSIBLE DRAWER PANEL (320px) -->
+    <aside id="sidebar-drawer-panel" class="w-80 bg-slate-900 border-r border-slate-800/80 flex flex-col z-20 shrink-0 transition-all duration-200">
+
+      <!-- Drawer Header -->
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between shrink-0 bg-slate-950">
+        <h2 class="font-bold text-slate-100 text-xs uppercase tracking-wider flex items-center gap-2">
+          <i id="drawer-title-icon" class="fa-solid fa-font text-blue-400"></i>
+          <span id="drawer-panel-title">Text & Employee Info</span>
+        </h2>
+        <button id="btn-close-drawer" title="Collapse Drawer Panel" class="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition border border-slate-800">
+          <i class="fa-solid fa-xmark text-sm"></i>
+        </button>
+      </div>
+
+      <!-- Drawer Scrollable Body -->
+      <div class="p-4 flex-1 overflow-y-auto space-y-4 text-xs text-slate-300">
+
+        <!-- ========== TAB 1: TEMPLATES ========== -->
+        <div id="drawer-content-designs" class="space-y-4 hidden">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">Filter Card Templates</span>
+            <div class="flex flex-wrap gap-1.5" id="template-filter-pills">
+              <button data-tmpl-cat="all" class="tmpl-pill px-2.5 py-1 bg-blue-600 text-white rounded-lg text-[10px] font-bold">All</button>
+              <button data-tmpl-cat="banking" class="tmpl-pill px-2.5 py-1 bg-slate-900 text-slate-300 border border-slate-700 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Banking</button>
+              <button data-tmpl-cat="corporate" class="tmpl-pill px-2.5 py-1 bg-slate-900 text-slate-300 border border-slate-700 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Corporate</button>
+              <button data-tmpl-cat="executive" class="tmpl-pill px-2.5 py-1 bg-slate-900 text-slate-300 border border-slate-700 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Dark Gold</button>
+              <button data-tmpl-cat="minimal" class="tmpl-pill px-2.5 py-1 bg-slate-900 text-slate-300 border border-slate-700 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Minimal White</button>
+              <button data-tmpl-cat="vip" class="tmpl-pill px-2.5 py-1 bg-slate-900 text-slate-300 border border-slate-700 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Event Pass</button>
+              <button data-tmpl-cat="back" class="tmpl-pill px-2.5 py-1 bg-slate-900 text-slate-300 border border-slate-700 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Back Layouts</button>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-cyan-400 uppercase text-[10px] tracking-wider block">Save Current Design as Template</span>
+            <div class="flex space-x-2">
+              <input type="text" id="input-custom-tmpl-title" placeholder="Custom template name..." class="flex-1 bg-slate-900 border border-slate-700 text-white p-2 rounded-lg text-xs font-semibold focus:outline-none focus:border-blue-500">
+              <button id="btn-save-custom-tmpl" class="px-3 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg text-xs transition flex items-center gap-1 shrink-0">
+                <i class="fa-solid fa-bookmark"></i> Save
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-3" id="templates-grid-container"></div>
+        </div>
+
+        <!-- ========== TAB 2: TEXT & EMPLOYEE INFO ========== -->
+        <div id="drawer-content-text" class="space-y-4">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">Add Custom Text Elements</span>
+            <div class="space-y-2">
+              <button id="btn-add-heading" class="w-full p-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-left font-bold text-white flex items-center justify-between transition">
+                <span>Add Heading</span> <i class="fa-solid fa-plus text-blue-400"></i>
+              </button>
+              <button id="btn-add-subheading" class="w-full p-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-left font-semibold text-slate-200 flex items-center justify-between transition">
+                <span>Add Subheading</span> <i class="fa-solid fa-plus text-blue-400"></i>
+              </button>
+              <button id="btn-add-body" class="w-full p-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-left text-slate-300 flex items-center justify-between transition">
+                <span>Add Body Text</span> <i class="fa-solid fa-plus text-blue-400"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider">Cardholder Form (2-Way Sync)</span>
+              <button id="btn-reset-defaults" class="text-[10px] text-amber-400 font-semibold hover:underline flex items-center gap-1">
+                <i class="fa-solid fa-arrows-rotate"></i> Reset Defaults
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Bank Title 1</label>
+                <input type="text" data-sync-id="elem-logo1" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg font-semibold focus:border-blue-500 focus:outline-none">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Bank Title 2</label>
+                <input type="text" data-sync-id="elem-logo2" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg font-bold focus:border-blue-500 focus:outline-none">
+              </div>
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-400 mb-1">Agent Branch Name</label>
+              <input type="text" data-sync-id="elem-branch" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg focus:border-blue-500 focus:outline-none">
+            </div>
+
+            <div class="border-t border-slate-800 pt-2.5 space-y-2.5">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Cardholder Full Name</label>
+                <input type="text" data-sync-id="elem-fullname" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg font-bold uppercase focus:border-blue-500 focus:outline-none">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Designation</label>
+                <input type="text" data-sync-id="elem-designation" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg font-semibold uppercase focus:border-blue-500 focus:outline-none">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 border-t border-slate-800 pt-2.5">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">ID Label</label>
+                <input type="text" data-sync-id="elem-id-label" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg uppercase">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">ID Value</label>
+                <input type="text" data-sync-id="elem-id-val" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg font-bold">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Cell Label</label>
+                <input type="text" data-sync-id="elem-cell-label" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg uppercase">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Cell Value</label>
+                <input type="text" data-sync-id="elem-cell-val" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg font-bold">
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-400 mb-1">Address (Multiline)</label>
+              <textarea data-sync-id="elem-addr-val" rows="2" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg uppercase font-bold focus:border-blue-500 focus:outline-none leading-snug"></textarea>
+            </div>
+
+            <div class="border-t border-slate-800 pt-2.5 space-y-2.5">
+              <span class="font-bold text-amber-400 uppercase text-[10px] tracking-wider block">Back Card Details</span>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Terms Header</label>
+                <input type="text" data-sync-id="elem-back-terms-title" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg font-bold">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Property Line</label>
+                <input type="text" data-sync-id="elem-back-prop-line" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Return Notice</label>
+                <textarea data-sync-id="elem-back-return-text" rows="2" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg"></textarea>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Branch Helpline</label>
+                <input type="text" data-sync-id="elem-back-phone" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg font-bold">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Signature Caption</label>
+                <input type="text" data-sync-id="elem-back-sig-label2" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg font-semibold">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== TAB 3: MS OFFICE SYMBOLS & SHAPES ========== -->
+        <div id="drawer-content-symbols" class="space-y-4 hidden">
+          <div class="bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+            <input type="text" id="symbol-search-input" placeholder="Filter MS shapes (aka-baka, soja, flag, dhew, tir, roller...)" class="w-full bg-slate-900 border border-slate-700 text-white p-2 rounded-lg text-xs focus:outline-none focus:border-blue-500">
+          </div>
+
+          <!-- 1. AKA-BAKA -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">1. Aka-Baka (Curved & Zig-Zag)</span>
+              <span class="text-[9px] text-slate-500 font-mono">Curves</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <button data-shape="line-zigzag" title="Zig-Zag Line" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 20" class="w-6 h-4"><path d="M 0,10 L 25,0 L 50,20 L 75,0 L 100,10" stroke="#38bdf8" stroke-width="4" fill="none"/></svg>
+                <span class="text-[9px]">Zig-Zag</span>
+              </button>
+              <button data-shape="line-curved" title="S-Curve Line" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 20" class="w-6 h-4"><path d="M 0,10 Q 25,-10 50,10 T 100,10" stroke="#38bdf8" stroke-width="4" fill="none"/></svg>
+                <span class="text-[9px]">S-Curve</span>
+              </button>
+              <button data-shape="line-scribble" title="Scribble Line" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 30" class="w-6 h-4"><path d="M 0,15 C 20,35 30,-5 50,20 C 70,40 80,-10 100,15" stroke="#38bdf8" stroke-width="4" fill="none"/></svg>
+                <span class="text-[9px]">Scribble</span>
+              </button>
+              <button data-shape="line-scallop" title="Scallop Wave" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 20" class="w-6 h-4"><path d="M 0,5 Q 12.5,20 25,5 T 50,5 T 75,5 T 100,5" stroke="#38bdf8" stroke-width="4" fill="none"/></svg>
+                <span class="text-[9px]">Scallop</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. SOJA -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">2. Soja (Straight Lines & Dividers)</span>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <button data-shape="line" title="Solid Line" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-minus"></i>
+                <span class="text-[9px]">Solid</span>
+              </button>
+              <button data-shape="line-bar" title="Thick Bar" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <div class="w-6 h-1.5 bg-blue-500 rounded my-0.5"></div>
+                <span class="text-[9px]">Thick Bar</span>
+              </button>
+              <button data-shape="line-vertical" title="Vertical Divider" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <div class="w-1.5 h-5 bg-blue-500 rounded"></div>
+                <span class="text-[9px]">Vertical</span>
+              </button>
+              <button data-shape="line-dashed" title="Dashed Line" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <div class="w-6 border-b-2 border-dashed border-blue-400 my-1"></div>
+                <span class="text-[9px]">Dashed</span>
+              </button>
+              <button data-shape="line-dotted" title="Dotted Line" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <div class="w-6 border-b-2 border-dotted border-blue-400 my-1"></div>
+                <span class="text-[9px]">Dotted</span>
+              </button>
+              <button data-shape="line-arrow" title="Arrow Line" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 20" class="w-6 h-3"><line x1="0" y1="10" x2="80" y2="10" stroke="#3b82f6" stroke-width="4"/><polygon points="75,0 100,10 75,20" fill="#3b82f6"/></svg>
+                <span class="text-[9px]">Arrow Line</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. FLAG & BANNER -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">3. Flag & Banner</span>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <button data-shape="flag" title="Flag" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-red-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-flag"></i>
+                <span class="text-[9px]">Flag</span>
+              </button>
+              <button data-shape="flag-wave" title="Waving Flag" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 60" class="w-6 h-4"><path d="M 0,10 Q 25,0 50,10 T 100,10 L 100,50 Q 75,40 50,50 T 0,50 Z" fill="#2563eb"/></svg>
+                <span class="text-[9px]">Waving</span>
+              </button>
+              <button data-shape="banner" title="Ribbon Banner" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-amber-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-ribbon"></i>
+                <span class="text-[9px]">Ribbon</span>
+              </button>
+              <button data-shape="bookmark" title="Bookmark" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-indigo-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-bookmark"></i>
+                <span class="text-[9px]">Bookmark</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. DHEW -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">4. Dhew (Waves & Ripples)</span>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <button data-shape="wave" title="Single Wave" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 50" class="w-6 h-4"><path d="M 0,20 C 30,0 70,40 100,20 L 100,50 L 0,50 Z" fill="#2563eb"/></svg>
+                <span class="text-[9px]">Single Wave</span>
+              </button>
+              <button data-shape="wave-double" title="Double Wave" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 50" class="w-6 h-4"><path d="M 0,15 Q 25,35 50,15 T 100,15 L 100,50 L 0,50 Z" fill="#38bdf8" opacity="0.5"/><path d="M 0,25 Q 25,5 50,25 T 100,25 L 100,50 L 0,50 Z" fill="#0284c7"/></svg>
+                <span class="text-[9px]">Double Wave</span>
+              </button>
+              <button data-shape="wave-ripple" title="Ripples" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 30" class="w-6 h-4"><path d="M 0,10 Q 12.5,0 25,10 T 50,10 T 75,10 T 100,10" stroke="#0ea5e9" stroke-width="4" fill="none"/><path d="M 0,20 Q 12.5,10 25,20 T 50,20 T 75,20 T 100,20" stroke="#0ea5e9" stroke-width="3" opacity="0.6" fill="none"/></svg>
+                <span class="text-[9px]">Ripple</span>
+              </button>
+              <button data-shape="wave-header" title="Header Wave" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 50" class="w-6 h-4"><path d="M 0,0 L 100,0 L 100,30 Q 50,50 0,30 Z" fill="#0052a5"/></svg>
+                <span class="text-[9px]">Header</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 5. BOX & FRAMES -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">5. Box, Geometric & Frames</span>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <button data-shape="rect" title="Rectangle" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-regular fa-square"></i>
+                <span class="text-[9px]">Box</span>
+              </button>
+              <button data-shape="rounded" title="Rounded Box" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <div class="w-5 h-4 border-2 border-blue-400 rounded"></div>
+                <span class="text-[9px]">Rounded</span>
+              </button>
+              <button data-shape="box-3d" title="3D Box" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <i class="fa-solid fa-cube text-lg"></i>
+                <span class="text-[9px]">3D Box</span>
+              </button>
+              <button data-shape="circle" title="Circle" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-regular fa-circle"></i>
+                <span class="text-[9px]">Circle</span>
+              </button>
+              <button data-shape="triangle" title="Triangle" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 100" class="w-5 h-5"><polygon points="50,0 100,100 0,100" fill="#3b82f6"/></svg>
+                <span class="text-[9px]">Triangle</span>
+              </button>
+              <button data-shape="diamond" title="Diamond" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 100" class="w-5 h-5"><polygon points="50,0 100,50 50,100 0,50" fill="#3b82f6"/></svg>
+                <span class="text-[9px]">Diamond</span>
+              </button>
+              <button data-shape="shield" title="Shield Badge" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-shield-halved"></i>
+                <span class="text-[9px]">Badge</span>
+              </button>
+              <button data-shape="scroll" title="Scroll Frame" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-amber-300 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 80" class="w-5 h-4"><path d="M 10,10 C 20,0 80,0 90,10 L 90,70 C 80,60 20,60 10,70 Z" fill="#fef3c7" stroke="#b45309" stroke-width="4"/></svg>
+                <span class="text-[9px]">Scroll</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 6. TIR / ARROWS -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">6. Tir / Arrows</span>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <button data-shape="arrow-block-right" title="Right Arrow" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 50" class="w-6 h-4"><path d="M 0,15 L 60,15 L 60,0 L 100,25 L 60,50 L 60,35 L 0,35 Z" fill="#2563eb"/></svg>
+                <span class="text-[9px]">Right</span>
+              </button>
+              <button data-shape="arrow-block-left" title="Left Arrow" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 50" class="w-6 h-4"><path d="M 100,15 L 40,15 L 40,0 L 0,25 L 40,50 L 40,35 L 100,35 Z" fill="#2563eb"/></svg>
+                <span class="text-[9px]">Left</span>
+              </button>
+              <button data-shape="arrow-block-double" title="Double Arrow" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 50" class="w-6 h-4"><path d="M 25,0 L 0,25 L 25,50 L 25,35 L 75,35 L 75,50 L 100,25 L 75,0 L 75,15 L 25,15 Z" fill="#2563eb"/></svg>
+                <span class="text-[9px]">Double</span>
+              </button>
+              <button data-shape="arrow-curved" title="Curved Arrow" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 80" class="w-5 h-4"><path d="M 10,70 Q 10,10 70,10 L 70,0 L 100,20 L 70,40 L 70,25 Q 25,25 25,70 Z" fill="#38bdf8"/></svg>
+                <span class="text-[9px]">Curved</span>
+              </button>
+              <button data-icon="fa-angles-right" title="Chevron" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-angles-right"></i>
+                <span class="text-[9px]">Chevron</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 7. ROLLER & CYLINDER -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">7. Roller & Cylinder</span>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <button data-shape="cylinder" title="3D Cylinder" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 60 100" class="w-4 h-5"><ellipse cx="30" cy="15" rx="30" ry="15" fill="#38bdf8"/><rect x="0" y="15" width="60" height="70" fill="#0284c7"/><ellipse cx="30" cy="85" rx="30" ry="15" fill="#003775"/></svg>
+                <span class="text-[9px]">Cylinder</span>
+              </button>
+              <button data-shape="roller" title="Paint Roller" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 50" class="w-6 h-4"><rect x="15" y="10" width="70" height="30" rx="5" fill="#2563eb"/><ellipse cx="15" cy="25" rx="10" ry="15" fill="#1d4ed8"/><ellipse cx="85" cy="25" rx="10" ry="15" fill="#3b82f6"/></svg>
+                <span class="text-[9px]">Roller</span>
+              </button>
+              <button data-shape="drum" title="Drum" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-indigo-400 text-xs flex flex-col items-center gap-1">
+                <i class="fa-solid fa-drum text-lg"></i>
+                <span class="text-[9px]">Drum</span>
+              </button>
+              <button data-shape="database" title="Database" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <i class="fa-solid fa-database text-lg"></i>
+                <span class="text-[9px]">Database</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 8. FLOWCHART & CALLOUTS -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">8. Flowchart & Callouts</span>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <button data-shape="flow-process" title="Process" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <div class="w-6 h-4 border-2 border-blue-400 bg-blue-950/40"></div>
+                <span class="text-[9px]">Process</span>
+              </button>
+              <button data-shape="flow-decision" title="Decision" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 60" class="w-5 h-4"><polygon points="50,0 100,30 50,60 0,30" fill="#2563eb" stroke="#ffffff" stroke-width="2"/></svg>
+                <span class="text-[9px]">Decision</span>
+              </button>
+              <button data-shape="callout-speech" title="Speech Callout" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 80" class="w-5 h-4"><path d="M 0,0 L 100,0 L 100,60 L 40,60 L 20,80 L 25,60 L 0,60 Z" fill="#38bdf8"/></svg>
+                <span class="text-[9px]">Speech</span>
+              </button>
+              <button data-shape="callout-rounded" title="Rounded Callout" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-cyan-400 text-xs flex flex-col items-center gap-1">
+                <svg viewBox="0 0 100 80" class="w-5 h-4"><path d="M 10,0 L 90,0 Q 100,0 100,10 L 100,50 Q 100,60 90,60 L 40,60 L 20,80 L 25,60 L 10,60 Q 0,60 0,50 L 0,10 Q 0,0 10,0 Z" fill="#0284c7"/></svg>
+                <span class="text-[9px]">Callout</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 9. MATH, CURRENCY & STATUS SYMBOLS -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">9. Math, Currency & Marks</span>
+            <div class="grid grid-cols-6 gap-1.5 text-center font-bold">
+              <button data-text-sym="+" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-white text-xs">+</button>
+              <button data-text-sym="-" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-white text-xs">-</button>
+              <button data-text-sym="×" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-white text-xs">×</button>
+              <button data-text-sym="÷" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-white text-xs">÷</button>
+              <button data-text-sym="=" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-white text-xs">=</button>
+              <button data-text-sym="%" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-white text-xs">%</button>
+
+              <button data-text-sym="✓" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-emerald-400 text-xs">✓</button>
+              <button data-text-sym="✗" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-red-400 text-xs">✗</button>
+              <button data-text-sym="৳" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-amber-300 text-xs">৳</button>
+              <button data-text-sym="$" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-emerald-400 text-xs">$</button>
+              <button data-text-sym="€" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-blue-400 text-xs">€</button>
+              <button data-text-sym="£" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-indigo-400 text-xs">£</button>
+
+              <button data-text-sym="©" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-slate-300 text-xs">©</button>
+              <button data-text-sym="®" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-slate-300 text-xs">®</button>
+              <button data-text-sym="™" class="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-slate-300 text-xs">™</button>
+            </div>
+          </div>
+
+          <!-- 10. OFFICE & BANK VECTOR ICONS -->
+          <div class="symbol-sec bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">10. Office & Bank Vector Icons</span>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <button data-icon="fa-phone" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-phone"></i>
+                <span class="text-[9px]">Phone</span>
+              </button>
+              <button data-icon="fa-envelope" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-envelope"></i>
+                <span class="text-[9px]">Email</span>
+              </button>
+              <button data-icon="fa-location-dot" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-red-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-location-dot"></i>
+                <span class="text-[9px]">Location</span>
+              </button>
+              <button data-icon="fa-building-columns" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-building-columns"></i>
+                <span class="text-[9px]">Bank</span>
+              </button>
+              <button data-icon="fa-user-tie" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-indigo-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-user-tie"></i>
+                <span class="text-[9px]">Officer</span>
+              </button>
+              <button data-icon="fa-id-card" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-blue-400 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-id-card"></i>
+                <span class="text-[9px]">ID Card</span>
+              </button>
+              <button data-icon="fa-qrcode" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-slate-200 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-qrcode"></i>
+                <span class="text-[9px]">QR Code</span>
+              </button>
+              <button data-icon="fa-barcode" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-slate-200 text-lg flex flex-col items-center gap-1">
+                <i class="fa-solid fa-barcode"></i>
+                <span class="text-[9px]">Barcode</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== TAB 4: UPLOADS & WEB MEDIA ========== -->
+        <div id="drawer-content-uploads" class="space-y-4 hidden">
+          <!-- Web URL Import -->
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+            <span class="font-bold text-cyan-400 uppercase text-[10px] tracking-wider block">Import Web Image / Symbol URL</span>
+            <div class="flex space-x-2">
+              <input type="url" id="input-web-image-url" placeholder="Paste image or SVG URL..." class="flex-1 bg-slate-900 border border-slate-700 text-white p-2 rounded-lg text-xs font-medium focus:outline-none focus:border-blue-500">
+              <button id="btn-add-url-image" class="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg text-xs transition flex items-center gap-1 shrink-0">
+                <i class="fa-solid fa-plus"></i> Add
+              </button>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1 text-[10px]">
+              <span class="text-slate-400 text-[9px] my-auto">Presets:</span>
+              <button data-preset-url="https://api.iconify.design/ri/bank-fill.svg?color=%230052a5" class="btn-preset-url px-2 py-0.5 bg-slate-900 border border-slate-700 hover:bg-slate-800 rounded text-slate-300">Bank Logo</button>
+              <button data-preset-url="https://api.iconify.design/material-symbols/verified.svg?color=%23059669" class="btn-preset-url px-2 py-0.5 bg-slate-900 border border-slate-700 hover:bg-slate-800 rounded text-slate-300">Verified</button>
+              <button data-preset-url="https://api.iconify.design/lucide/qr-code.svg?color=%230f172a" class="btn-preset-url px-2 py-0.5 bg-slate-900 border border-slate-700 hover:bg-slate-800 rounded text-slate-300">QR Code</button>
+            </div>
+            <p class="text-[9px] text-slate-400">Drag & drop images onto a card or press <kbd class="px-1 py-0.5 bg-slate-900 border border-slate-700 rounded text-slate-200">Ctrl+V</kbd> to paste.</p>
+          </div>
+
+          <!-- Iconify API + Curated Local Fallback Search -->
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider">Web Vector Symbol Search</span>
+              <span class="text-[9px] text-slate-500 font-mono">Iconify + Fallback</span>
+            </div>
+            <div class="flex space-x-2">
+              <input type="text" id="input-online-icon-query" placeholder="Search (bank, id, phone, qr, star)..." class="flex-1 bg-slate-900 border border-slate-700 text-white p-2 rounded-lg text-xs font-medium focus:outline-none focus:border-blue-500">
+              <button id="btn-search-online-icons" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg text-xs transition flex items-center gap-1 shrink-0">
+                <i class="fa-solid fa-magnifying-glass"></i> Search
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1 pt-1">
+              <button data-icon-tag="bank" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">bank</button>
+              <button data-icon-tag="id" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">id</button>
+              <button data-icon-tag="badge" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">badge</button>
+              <button data-icon-tag="phone" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">phone</button>
+              <button data-icon-tag="mail" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">mail</button>
+              <button data-icon-tag="location" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">location</button>
+              <button data-icon-tag="shield" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">shield</button>
+              <button data-icon-tag="star" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">star</button>
+              <button data-icon-tag="qr" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">qr</button>
+              <button data-icon-tag="user" class="btn-tag px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-semibold text-slate-300 rounded-md">user</button>
+            </div>
+
+            <div id="online-icons-results" class="grid grid-cols-4 gap-2 max-h-52 overflow-y-auto p-1.5 bg-slate-900/50 rounded-xl border border-slate-800">
+              <div class="col-span-4 p-3 text-center text-slate-500 text-[11px]">Type a keyword or click a tag above to load icons.</div>
+            </div>
+          </div>
+
+          <!-- Portrait Photo & Studio -->
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">Cardholder Portrait Photo</span>
+            <div class="flex items-center space-x-3">
+              <div class="w-14 h-16 bg-slate-900 border border-slate-700 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
+                <img id="input-photo-preview" src="" alt="Portrait Preview" class="w-full h-full object-cover">
+              </div>
+              <div class="flex-1 space-y-2">
+                <input type="file" id="file-photo-upload" accept="image/*" class="hidden">
+                <button id="btn-trigger-photo-upload" class="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-md">
+                  <i class="fa-solid fa-camera"></i> Upload Portrait
+                </button>
+                <button id="btn-edit-portrait-photo" class="w-full py-1.5 bg-indigo-900/60 hover:bg-indigo-800 text-indigo-300 border border-indigo-700/60 font-semibold rounded-xl text-[11px] transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-crop-simple"></i> Photo Studio Editor
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Signature -->
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">Authorised Signature</span>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-open-sig-modal" class="py-2.5 px-3 bg-indigo-900/60 hover:bg-indigo-800/80 text-indigo-300 border border-indigo-700/60 rounded-xl font-bold transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-pen-nib"></i> Draw Pad
+              </button>
+              <input type="file" id="file-sig-upload" accept="image/*" class="hidden">
+              <button id="btn-trigger-sig-upload" class="py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 rounded-xl font-semibold transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-image"></i> Upload Image
+              </button>
+            </div>
+          </div>
+
+          <!-- Local Image Upload -->
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">Insert Local Image</span>
+            <input type="file" id="file-custom-image" accept="image/*" class="hidden">
+            <button id="btn-trigger-custom-image" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl font-bold flex items-center justify-center gap-2 transition">
+              <i class="fa-solid fa-cloud-arrow-up text-cyan-400"></i> Upload Graphic / Logo
+            </button>
+          </div>
+        </div>
+
+        <!-- ========== TAB 5: PAGES & SAVE ========== -->
+        <div id="drawer-content-pages" class="space-y-4 hidden">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider">Multi-Page Manager</span>
+              <span id="page-count-badge" class="px-2 py-0.5 bg-blue-950 text-cyan-300 rounded-full text-[10px] font-bold border border-blue-800/60">1 Page</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-create-page" class="py-2 px-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-md">
+                <i class="fa-solid fa-plus"></i> Add Page
+              </button>
+              <button id="btn-dup-page" class="py-2 px-3 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-clone text-cyan-400"></i> Duplicate
+              </button>
+            </div>
+
+            <div id="pages-list-container" class="space-y-2 border-t border-slate-800 pt-3"></div>
+          </div>
+
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
+            <span class="font-bold text-cyan-400 uppercase text-[10px] tracking-wider block">Save & Backup Project</span>
+
+            <div class="space-y-2">
+              <label class="block text-[10px] font-semibold text-slate-400">Project Title</label>
+              <div class="flex space-x-2">
+                <input type="text" id="input-project-name" value="Jamuna Bank ID Cards" class="flex-1 bg-slate-900 border border-slate-700 text-white p-2 rounded-lg text-xs font-bold focus:outline-none focus:border-blue-500">
+                <button id="btn-save-project-storage" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs transition flex items-center gap-1 shrink-0">
+                  <i class="fa-solid fa-floppy-disk"></i> Save
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+              <button id="btn-open-projects-drawer" class="py-2 px-3 bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-700 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-folder-open"></i> Saved List
+              </button>
+              <button id="btn-export-json" class="py-2 px-3 bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-file-export"></i> Export JSON
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== TAB 6: SIZE & MM ========== -->
+        <div id="drawer-content-size" class="space-y-4 hidden">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">Standard Size Presets</span>
+            <div class="grid grid-cols-3 gap-2">
+              <button id="preset-cr80-port" class="p-2 bg-slate-900 hover:bg-slate-800 border border-blue-900 text-blue-400 rounded-xl font-bold text-center transition">
+                CR-80 Port.<br><span class="text-[9px] font-normal text-slate-400">54 × 85.6 mm</span>
+              </button>
+              <button id="preset-cr80-land" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 rounded-xl font-semibold text-center transition">
+                CR-80 Land.<br><span class="text-[9px] font-normal text-slate-400">85.6 × 54 mm</span>
+              </button>
+              <button id="preset-badge-63x88" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 rounded-xl font-semibold text-center transition">
+                Badge<br><span class="text-[9px] font-normal text-slate-400">63 × 88 mm</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider block">Custom Dimensions (mm)</span>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Width (mm)</label>
+                <input type="number" id="input-card-mm-w" value="54" step="0.5" class="w-full bg-slate-900 border border-slate-700 text-blue-400 font-bold p-2 rounded-lg">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Height (mm)</label>
+                <input type="number" id="input-card-mm-h" value="85.6" step="0.5" class="w-full bg-slate-900 border border-slate-700 text-blue-400 font-bold p-2 rounded-lg">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 border-t border-slate-800 pt-3">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Corner Radius (px)</label>
+                <input type="range" id="input-card-radius-px" min="0" max="30" value="11" class="w-full">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Card Background</label>
+                <input type="color" id="input-card-bg-color" value="#fcfbf7" class="w-full h-8 bg-transparent cursor-pointer rounded-lg border border-slate-700">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== TAB 7: LAYERS ========== -->
+        <div id="drawer-content-layers" class="space-y-4 hidden">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <span class="font-bold text-blue-400 uppercase text-[10px] tracking-wider">Active Page Layers</span>
+            <span id="layer-count-badge" class="px-2.5 py-0.5 bg-blue-950 text-cyan-300 rounded-full text-[10px] font-bold border border-blue-800/60">0 Items</span>
+          </div>
+          <div id="layers-list-container" class="space-y-2"></div>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- CENTER WORKSPACE COLUMN (SCROLLABLE VIEWPORT + DOCKED BOTTOM BAR) -->
+    <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-slate-950 bg-grid-pattern">
+
+      <!-- Top Side Selector Bar inside Workspace -->
+      <div class="flex-none pt-3 pb-1 px-4 flex flex-wrap items-center justify-center gap-2 z-20">
+        <div class="bg-slate-900/95 border border-slate-800 p-1 rounded-2xl shadow-lg flex items-center space-x-1 text-xs">
+          <button id="btn-view-both" class="px-3.5 py-1.5 bg-blue-600 text-white font-bold rounded-xl transition shadow-md">Side-by-Side</button>
+          <button id="btn-view-front" class="px-3.5 py-1.5 text-slate-400 hover:text-white font-semibold rounded-xl transition">Front Side</button>
+          <button id="btn-view-back" class="px-3.5 py-1.5 text-slate-400 hover:text-white font-semibold rounded-xl transition">Back Side</button>
+        </div>
+      </div>
+
+      <!-- Scrollable Cards Canvas Viewport (flex-1, never covered by bottom bar) -->
+      <main id="canvas-scroll-viewport" class="flex-1 min-h-0 overflow-auto flex items-center justify-center p-6 select-none">
+        <div id="workbench-cards-wrapper" class="flex items-center justify-center my-auto">
+          <div id="print-area-target" class="flex flex-col xl:flex-row items-center justify-center flex-wrap">
+
+            <!-- FRONT CARD -->
+            <div id="wrapper-front-card" class="crop-mark-wrapper">
+              <div class="crop-mark crop-tl crop-elem hidden"></div>
+              <div class="crop-mark crop-tr crop-elem hidden"></div>
+              <div class="crop-mark crop-bl crop-elem hidden"></div>
+              <div class="crop-mark crop-br crop-elem hidden"></div>
+
+              <div class="card-zoom-target">
+                <div id="front-card-canvas" class="id-card-canvas border border-slate-300/30">
+                  <div id="front-wave-bg" class="absolute top-0 left-0 w-full h-28 pointer-events-none z-0">
+                    <svg viewBox="0 0 204.1 110" preserveAspectRatio="none" class="w-full h-full">
+                      <path id="svg-wave-sub" d="M 0,0 L 204.1,0 L 204.1,70 C 150,95 75,50 0,88 Z" fill="#003775" opacity="0.4" />
+                      <path id="svg-wave-main" d="M 0,0 L 204.1,0 L 204.1,64 C 145,88 70,48 0,78 Z" fill="#0052a5" />
+                      <path d="M 0,78 C 70,48 145,88 204.1,64 L 204.1,67 C 145,91 70,51 0,81 Z" fill="#ffffff" opacity="0.6" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- BACK CARD -->
+            <div id="wrapper-back-card" class="crop-mark-wrapper">
+              <div class="crop-mark crop-tl crop-elem hidden"></div>
+              <div class="crop-mark crop-tr crop-elem hidden"></div>
+              <div class="crop-mark crop-bl crop-elem hidden"></div>
+              <div class="crop-mark crop-br crop-elem hidden"></div>
+
+              <div class="card-zoom-target">
+                <div id="back-card-canvas" class="id-card-canvas border border-slate-300/30">
+                  <div id="back-wave-bg" class="absolute bottom-0 left-0 w-full h-24 pointer-events-none z-0">
+                    <svg viewBox="0 0 204.1 95" preserveAspectRatio="none" class="w-full h-full">
+                      <path id="svg-back-wave-sub" d="M 0,25 C 65,0 135,50 204.1,15 L 204.1,95 L 0,95 Z" fill="#003775" opacity="0.5" />
+                      <path id="svg-back-wave-main" d="M 0,35 C 70,12 140,58 204.1,26 L 204.1,95 L 0,95 Z" fill="#0052a5" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </main>
+
+      <!-- DOCKED BOTTOM WORKSPACE FOOTER BAR (flex-none, NO overlap) -->
+      <footer id="docked-workspace-footer" class="flex-none bg-slate-900 border-t border-slate-800 px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs z-20">
+        <!-- Page Switcher & Add Page -->
+        <div class="flex items-center space-x-2">
+          <span class="text-slate-400 font-semibold flex items-center gap-1.5">
+            <i class="fa-solid fa-file-lines text-blue-400"></i> Page:
+          </span>
+          <select id="top-page-select" title="Switch Active Page" class="bg-slate-950 border border-slate-700 text-white font-bold rounded-lg text-xs px-2.5 py-1 focus:outline-none focus:border-blue-500 max-w-[165px]"></select>
+          <button id="footer-btn-add-page" title="Add New Page" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg text-xs transition flex items-center gap-1">
+            <i class="fa-solid fa-plus"></i> <span>New Page</span>
+          </button>
+        </div>
+
+        <!-- Zoom (- / + / %) & Fit -->
+        <div class="flex items-center space-x-2">
+          <span class="text-slate-400 font-semibold flex items-center gap-1">
+            <i class="fa-solid fa-magnifying-glass text-blue-400"></i> Zoom:
+          </span>
+          <button id="btn-zoom-out" title="Zoom Out (-)" class="w-7 h-7 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-lg font-bold text-white flex items-center justify-center">-</button>
+          <input type="range" id="input-studio-zoom" min="50" max="200" value="115" class="w-24 sm:w-32">
+          <button id="btn-zoom-in" title="Zoom In (+)" class="w-7 h-7 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-lg font-bold text-white flex items-center justify-center">+</button>
+          <span id="zoom-val-label" class="text-cyan-400 font-bold w-11 text-center">115%</span>
+          <button id="btn-zoom-fit" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg font-semibold border border-slate-700">Fit</button>
+        </div>
+
+        <!-- Card Gap Slider (16px to 140px) -->
+        <div class="flex items-center space-x-2">
+          <span class="text-slate-400 font-semibold flex items-center gap-1">
+            <i class="fa-solid fa-arrows-left-right text-emerald-400"></i> Card Gap:
+          </span>
+          <input type="range" id="input-card-gap" min="16" max="140" value="56" class="w-24 sm:w-32">
+          <span id="gap-val-label" class="text-emerald-400 font-bold w-11 text-center">56px</span>
+        </div>
+      </footer>
+
+    </div>
+  </div>
+
+  <!-- ================= SAVED PROJECTS MODAL ================= -->
+  <div id="projects-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-lg w-full p-5 space-y-4 text-slate-100">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-folder-open text-cyan-400"></i> Saved Projects Library
+        </h3>
+        <button id="btn-close-projects-modal" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <div id="saved-projects-list" class="space-y-2.5 max-h-72 overflow-y-auto p-1"></div>
+
+      <div class="flex items-center justify-between border-t border-slate-800 pt-3">
+        <input type="file" id="file-import-json" accept=".json" class="hidden">
+        <button id="btn-trigger-import-json" class="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 flex items-center gap-1.5">
+          <i class="fa-solid fa-file-import text-cyan-400"></i> Import JSON
+        </button>
+        <button id="btn-close-projects-modal-footer" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= DIRECT PRINT SETUP MODAL ================= -->
+  <div id="print-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4 text-slate-100">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-print text-indigo-400"></i> Direct Print Setup
+        </h3>
+        <button id="btn-close-print-modal" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <p class="text-slate-400">Print cards at true physical CR-80 scale (54mm × 85.6mm) with optional trim marks.</p>
+
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Print Scope</label>
+          <select id="print-scope-select" class="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs font-semibold">
+            <option value="all">Active Page (Front & Back Cards)</option>
+            <option value="front">Active Page — Front Card Only</option>
+            <option value="back">Active Page — Back Card Only</option>
+          </select>
+        </div>
+
+        <label class="flex items-center space-x-2 cursor-pointer pt-1">
+          <input type="checkbox" id="print-crop-marks-check" class="rounded text-blue-600 w-4 h-4 bg-slate-950 border-slate-700">
+          <span class="font-semibold text-slate-200">Include Printable Corner Crop Marks</span>
+        </label>
+      </div>
+
+      <div class="flex items-center justify-end space-x-2 border-t border-slate-800 pt-3">
+        <button id="btn-cancel-print" class="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl">Cancel</button>
+        <button id="btn-trigger-print-now" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-md shadow-indigo-600/30 flex items-center gap-1.5">
+          <i class="fa-solid fa-print"></i> Print Now
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SIGNATURE PAD MODAL ================= -->
+  <div id="sig-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4 text-slate-100">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-pen-nib text-indigo-400"></i> Draw Authorised Signature
+        </h3>
+        <button id="btn-close-sig-modal" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <div class="border-2 border-dashed border-slate-700 rounded-xl bg-white relative overflow-hidden">
+        <canvas id="sig-canvas" width="380" height="150" class="w-full cursor-crosshair touch-none"></canvas>
+      </div>
+
+      <div class="flex items-center justify-between pt-1">
+        <button id="btn-clear-sig-canvas" class="px-3 py-1.5 text-xs font-semibold text-slate-400 hover:text-red-400 transition">
+          <i class="fa-solid fa-eraser"></i> Clear
+        </button>
+        <div class="space-x-2">
+          <button id="btn-cancel-sig" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-semibold rounded-lg text-slate-300">Cancel</button>
+          <button id="btn-apply-sig" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg shadow-md">Apply Signature</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= PHOTO STUDIO EDITOR MODAL ================= -->
+  <div id="photo-editor-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center hidden p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-4xl w-full p-5 space-y-4 text-slate-100 my-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-sm sm:text-base flex items-center gap-2 text-white">
+          <i class="fa-solid fa-sliders text-indigo-400"></i> Photo Studio Editor & Cropper
+        </h3>
+        <button id="btn-close-photo-modal" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 bg-slate-950 rounded-2xl border border-slate-800 p-4 flex flex-col items-center justify-center min-h-[300px] relative overflow-hidden">
+          <div id="photo-editor-crop-frame" style="width: 210px; height: 260px; border-radius: 12px;" class="relative overflow-hidden border-2 border-indigo-500 shadow-2xl transition-all duration-150 flex items-center justify-center bg-slate-900/80">
+            <img id="photo-editor-preview-img" src="" alt="Crop Preview" class="w-full h-full object-cover transition-transform duration-75 select-none" style="transform-origin: center center;">
+          </div>
+          <div class="mt-3 text-[10px] text-slate-400 flex items-center gap-3">
+            <span><i class="fa-solid fa-up-down-left-right text-indigo-400"></i> Pan X/Y</span>
+            <span><i class="fa-solid fa-rotate text-cyan-400"></i> Rotate & Flip</span>
+            <span><i class="fa-solid fa-eye text-emerald-400"></i> Live Filters</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 space-y-3 text-xs max-h-[450px] overflow-y-auto pr-1">
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-indigo-400 uppercase text-[10px] tracking-wider block">Crop Aspect Ratio</span>
+            <div class="grid grid-cols-4 gap-1.5 text-center">
+              <button data-aspect="original" class="photo-asp-btn p-1.5 bg-indigo-600 text-white rounded-lg text-[10px] font-bold">Original</button>
+              <button data-aspect="1:1" class="photo-asp-btn p-1.5 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800">1:1 Square</button>
+              <button data-aspect="3:4" class="photo-asp-btn p-1.5 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800">3:4 ID Photo</button>
+              <button data-aspect="circle" class="photo-asp-btn p-1.5 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Circle Mask</button>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2.5">
+            <span class="font-bold text-cyan-400 uppercase text-[10px] tracking-wider block">Adjustments</span>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <div class="flex justify-between text-[10px] font-semibold mb-1">
+                  <span class="text-slate-400">Brightness</span>
+                  <span id="lbl-photo-bright" class="text-indigo-400 font-bold">100%</span>
+                </div>
+                <input type="range" id="slider-photo-bright" min="20" max="200" value="100" class="w-full">
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] font-semibold mb-1">
+                  <span class="text-slate-400">Contrast</span>
+                  <span id="lbl-photo-contrast" class="text-indigo-400 font-bold">100%</span>
+                </div>
+                <input type="range" id="slider-photo-contrast" min="20" max="200" value="100" class="w-full">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <div class="flex justify-between text-[10px] font-semibold mb-1">
+                  <span class="text-slate-400">Saturation</span>
+                  <span id="lbl-photo-saturate" class="text-indigo-400 font-bold">100%</span>
+                </div>
+                <input type="range" id="slider-photo-saturate" min="0" max="250" value="100" class="w-full">
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] font-semibold mb-1">
+                  <span class="text-slate-400">Blur</span>
+                  <span id="lbl-photo-blur" class="text-indigo-400 font-bold">0 px</span>
+                </div>
+                <input type="range" id="slider-photo-blur" min="0" max="10" value="0" step="0.5" class="w-full">
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+            <span class="font-bold text-amber-400 uppercase text-[10px] tracking-wider block">Filter Presets</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button data-filter="normal" class="photo-flt-btn px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-[10px] font-bold">Normal</button>
+              <button data-filter="vivid" class="photo-flt-btn px-2.5 py-1 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Vivid</button>
+              <button data-filter="warm" class="photo-flt-btn px-2.5 py-1 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Warm</button>
+              <button data-filter="vintage" class="photo-flt-btn px-2.5 py-1 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Vintage</button>
+              <button data-filter="grayscale" class="photo-flt-btn px-2.5 py-1 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800">Grayscale</button>
+              <button data-filter="bw" class="photo-flt-btn px-2.5 py-1 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800">High B&W</button>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2.5">
+            <span class="font-bold text-emerald-400 uppercase text-[10px] tracking-wider block">Transform, Zoom & Pan</span>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button id="btn-photo-rot-left" class="py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-semibold flex items-center justify-center gap-1">
+                <i class="fa-solid fa-rotate-left"></i> -90°
+              </button>
+              <button id="btn-photo-rot-right" class="py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-semibold flex items-center justify-center gap-1">
+                <i class="fa-solid fa-rotate-right"></i> +90°
+              </button>
+              <button id="btn-photo-flip-h" class="py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-semibold flex items-center justify-center gap-1">
+                <i class="fa-solid fa-arrows-left-right"></i> Flip X
+              </button>
+              <button id="btn-photo-flip-v" class="py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-semibold flex items-center justify-center gap-1">
+                <i class="fa-solid fa-arrows-up-down"></i> Flip Y
+              </button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 border-t border-slate-800 pt-2">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Zoom</label>
+                <input type="range" id="slider-photo-zoom" min="50" max="250" value="100" class="w-full">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Pan X</label>
+                <input type="range" id="slider-photo-pan-x" min="-100" max="100" value="0" class="w-full">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Pan Y</label>
+                <input type="range" id="slider-photo-pan-y" min="-100" max="100" value="0" class="w-full">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between border-t border-slate-800 pt-3">
+        <button id="btn-reset-photo-editor" class="px-3.5 py-2 text-slate-400 hover:text-amber-400 font-semibold text-xs flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-arrows-rotate"></i> Reset
+        </button>
+        <div class="flex items-center space-x-2">
+          <button id="btn-cancel-photo-modal" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs rounded-xl">Cancel</button>
+          <button id="btn-apply-photo-editor" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5">
+            <i class="fa-solid fa-circle-check"></i> Apply to Card
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TOAST NOTIFICATION ================= -->
+  <div id="toast" class="fixed bottom-16 right-4 bg-slate-900 text-white border border-slate-800 px-4 py-3 rounded-2xl shadow-2xl text-xs font-semibold flex items-center space-x-2.5 transition-all duration-300 opacity-0 translate-y-4 pointer-events-none z-50">
+    <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 text-base"></i>
+    <span id="toast-msg">Ready</span>
+  </div>
+
+  <!-- ================= APPLICATION JAVASCRIPT ================= -->
+  <script>
+    const MM_TO_PX = 3.7795275591;
+    function mmToPx(mm) { return Math.round(parseFloat(mm) * MM_TO_PX * 10) / 10; }
+    function pxToMm(px) { return (parseFloat(px) / MM_TO_PX).toFixed(1); }
+
+    let activeCardSide = 'front';
+    let activeDrawerTab = 'text';
+    let isDrawerOpen = true;
+    let selectedElementId = null;
+    let currentTemplateFilter = 'all';
+    let isGridEnabled = false;
+    let areGuidesEnabled = false;
+
+    let photoEditorState = {
+      src: '',
+      elementId: null,
+      rotate: 0,
+      flipH: 1,
+      flipV: 1,
+      aspect: 'original'
+    };
+
+    const defaultPortraitSvg = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%2364748b"><rect width="24" height="24" fill="%23e2e8f0"/><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 4c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm0 14c-2.03 0-3.8-.85-5.05-2.2.03-1.67 3.33-2.6 5.05-2.6s5.02.93 5.05 2.6C15.8 19.15 14.03 20 12 20z"/></svg>`;
+
+    const defaultSignatureSvg = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60" viewBox="0 0 200 60"><path d="M 20 40 Q 40 10 60 35 T 100 25 T 140 45 T 180 30" stroke="%230f172a" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`;
+
+    // Default Jamuna Bank CR-80 Front & Back Elements
+    const defaultJamunaElements = [
+      { id: 'elem-logo1', side: 'front', type: 'text', text: 'JAMUNA', x: mmToPx(4.5), y: mmToPx(3.5), w: mmToPx(22), h: mmToPx(5.5), fontSize: 13.5, fontFamily: 'Montserrat', fontWeight: '800', color: '#53cbf1', zIndex: 10 },
+      { id: 'elem-logo2', side: 'front', type: 'text', text: 'BANK PLC', x: mmToPx(26.5), y: mmToPx(3.5), w: mmToPx(23), h: mmToPx(5.5), fontSize: 13.5, fontFamily: 'Montserrat', fontWeight: '900', color: '#0f172a', zIndex: 10 },
+      { id: 'elem-branch', side: 'front', type: 'text', text: 'Khoshbash Agent Branch', x: mmToPx(3), y: mmToPx(9.5), w: mmToPx(48), h: mmToPx(4.5), fontSize: 9, fontFamily: 'Montserrat', fontWeight: '600', color: '#ffffff', textAlign: 'center', zIndex: 10 },
+
+      { id: 'elem-photo-frame', side: 'front', type: 'image', src: defaultPortraitSvg, x: mmToPx(17.5), y: mmToPx(14.5), w: mmToPx(19), h: mmToPx(22.5), borderRadius: '11px', borderWidth: '2.5px', borderColor: '#ffffff', zIndex: 12 },
+
+      { id: 'elem-fullname', side: 'front', type: 'text', text: 'DIDARUL ISLAM', x: mmToPx(2), y: mmToPx(38.5), w: mmToPx(50), h: mmToPx(5.5), fontSize: 13.5, fontFamily: 'Montserrat', fontWeight: '800', color: '#0f172a', textAlign: 'center', zIndex: 10 },
+      { id: 'elem-designation', side: 'front', type: 'text', text: 'MARKETING OFFICER', x: mmToPx(2), y: mmToPx(44), w: mmToPx(50), h: mmToPx(4.5), fontSize: 9.5, fontFamily: 'Montserrat', fontWeight: '700', color: '#475569', textAlign: 'center', zIndex: 10 },
+
+      { id: 'elem-id-label', side: 'front', type: 'text', text: 'ID NUMBER', x: mmToPx(4.5), y: mmToPx(50.5), w: mmToPx(17), h: mmToPx(4), fontSize: 8.5, fontFamily: 'Montserrat', fontWeight: '700', color: '#0f172a', zIndex: 10 },
+      { id: 'elem-id-val', side: 'front', type: 'text', text: ': 10002', x: mmToPx(21.5), y: mmToPx(50.5), w: mmToPx(28), h: mmToPx(4), fontSize: 8.5, fontFamily: 'Montserrat', fontWeight: '900', color: '#0f172a', zIndex: 10 },
+
+      { id: 'elem-cell-label', side: 'front', type: 'text', text: 'CELL NUMBER', x: mmToPx(4.5), y: mmToPx(55), w: mmToPx(17), h: mmToPx(4), fontSize: 8.5, fontFamily: 'Montserrat', fontWeight: '700', color: '#0f172a', zIndex: 10 },
+      { id: 'elem-cell-val', side: 'front', type: 'text', text: ': 01961758208', x: mmToPx(21.5), y: mmToPx(55), w: mmToPx(28), h: mmToPx(4), fontSize: 8.5, fontFamily: 'Montserrat', fontWeight: '900', color: '#0f172a', zIndex: 10 },
+
+      { id: 'elem-addr-label', side: 'front', type: 'text', text: 'ADDRESS', x: mmToPx(4.5), y: mmToPx(59.5), w: mmToPx(17), h: mmToPx(4), fontSize: 8.5, fontFamily: 'Montserrat', fontWeight: '700', color: '#0f172a', zIndex: 10 },
+      { id: 'elem-addr-val', side: 'front', type: 'text', text: ': KHOSHBASH BAZAR,\n  BARURA, CUMILLA', x: mmToPx(21.5), y: mmToPx(59.5), w: mmToPx(28), h: mmToPx(8.5), fontSize: 8, fontFamily: 'Montserrat', fontWeight: '700', color: '#0f172a', zIndex: 10 },
+
+      // Back Side
+      { id: 'elem-back-terms-title', side: 'back', type: 'text', text: 'TERMS AND CONDITION', x: mmToPx(7), y: mmToPx(6.5), w: mmToPx(40), h: mmToPx(5), fontSize: 9.5, fontFamily: 'Montserrat', fontWeight: '800', color: '#0f172a', borderBottom: '1.5px solid #0f172a', textAlign: 'center', zIndex: 10 },
+      { id: 'elem-back-prop-line', side: 'back', type: 'text', text: 'THIS CARD IS PROPERTY OF JAMUNA BANK.', x: mmToPx(3), y: mmToPx(14), w: mmToPx(48), h: mmToPx(6.5), fontSize: 8.5, fontFamily: 'Montserrat', fontWeight: '700', color: '#0f172a', textAlign: 'center', zIndex: 10 },
+      { id: 'elem-back-return-text', side: 'back', type: 'text', text: 'IF FOUND PLEASE RETURN TO JAMUNA AGENT BRANCH AT KHOSHBASH', x: mmToPx(3), y: mmToPx(22), w: mmToPx(48), h: mmToPx(9), fontSize: 8, fontFamily: 'Montserrat', fontWeight: '700', color: '#0f172a', textAlign: 'center', zIndex: 10 },
+      { id: 'elem-back-phone', side: 'back', type: 'text', text: '01700766299', x: mmToPx(7), y: mmToPx(32.5), w: mmToPx(40), h: mmToPx(4.5), fontSize: 9.5, fontFamily: 'Montserrat', fontWeight: '900', color: '#0f172a', textAlign: 'center', zIndex: 10 },
+
+      { id: 'elem-back-sig-img', side: 'back', type: 'image', src: defaultSignatureSvg, x: mmToPx(13), y: mmToPx(39), w: mmToPx(28), h: mmToPx(8.5), zIndex: 12 },
+      { id: 'elem-back-sig-line', side: 'back', type: 'shape', shapeType: 'line', x: mmToPx(11), y: mmToPx(48), w: mmToPx(32), h: 1.5, backgroundColor: '#0f172a', zIndex: 10 },
+      { id: 'elem-back-sig-label1', side: 'back', type: 'text', text: 'Signature', x: mmToPx(7), y: mmToPx(49.5), w: mmToPx(40), h: mmToPx(4), fontSize: 8.5, fontFamily: 'Montserrat', fontWeight: '700', color: '#0f172a', textAlign: 'center', zIndex: 10 },
+      { id: 'elem-back-sig-label2', side: 'back', type: 'text', text: '[AUTHORISED SIGNATURE]', x: mmToPx(7), y: mmToPx(53.5), w: mmToPx(40), h: mmToPx(3.5), fontSize: 7, fontFamily: 'Montserrat', fontWeight: '600', color: '#475569', textAlign: 'center', zIndex: 10 },
+
+      { id: 'elem-back-footer-logo1', side: 'back', type: 'text', text: 'JAMUNA', x: mmToPx(7), y: mmToPx(69), w: mmToPx(18), h: mmToPx(5), fontSize: 11, fontFamily: 'Montserrat', fontWeight: '800', color: '#53cbf1', zIndex: 10 },
+      { id: 'elem-back-footer-logo2', side: 'back', type: 'text', text: 'BANK PLC', x: mmToPx(25), y: mmToPx(69), w: mmToPx(22), h: mmToPx(5), fontSize: 11, fontFamily: 'Montserrat', fontWeight: '900', color: '#ffffff', zIndex: 10 },
+      { id: 'elem-back-footer-branch', side: 'back', type: 'text', text: 'Khoshbash Agent Branch', x: mmToPx(3), y: mmToPx(75.5), w: mmToPx(48), h: mmToPx(4), fontSize: 8, fontFamily: 'Montserrat', fontWeight: '500', color: '#ffffff', textAlign: 'center', zIndex: 10 }
+    ];
+
+    let projectState = {
+      id: 'proj-default',
+      title: 'Jamuna Bank ID Cards',
+      activePageId: 'page-1',
+      pages: [
+        {
+          id: 'page-1',
+          name: 'Page 1 - Didarul Islam',
+          elements: JSON.parse(JSON.stringify(defaultJamunaElements))
+        }
+      ]
+    };
+
+    let elementsState = projectState.pages[0].elements;
+    let historyStack = [];
+    let historyIndex = -1;
+
+    let dragTarget = null;
+    let dragOffset = { x: 0, y: 0 };
+    let resizeTarget = null;
+    let rotateTarget = null;
+    let activeHandleType = null;
+    let initialTransform = {};
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const preview = document.getElementById('input-photo-preview');
+      if (preview) preview.src = defaultPortraitSvg;
+
+      updateCardMmDimensions();
+      updateStudioZoom(115);
+      updateCardGap(56);
+      bindAllEvents();
+      renderPageSelectors();
+      renderAllCanvasElements();
+      pushHistory();
+      populateInputsFromState();
+      toggleRailDrawer('text');
+      initSignatureCanvas();
+      initDragDropAndPasteEvents();
+    });
+
+    function onClick(id, handler) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', handler);
+    }
+
+    function bindAllEvents() {
+      ['designs', 'text', 'symbols', 'uploads', 'pages', 'size', 'layers'].forEach(tab => {
+        onClick(`rail-btn-${tab}`, () => toggleRailDrawer(tab));
+      });
+      onClick('btn-close-drawer', closeDrawer);
+
+      const pageSelect = document.getElementById('top-page-select');
+      if (pageSelect) pageSelect.addEventListener('change', (e) => switchActivePage(e.target.value));
+      onClick('footer-btn-add-page', createNewPage);
+
+      onClick('btn-undo', undo);
+      onClick('btn-redo', redo);
+      onClick('btn-toggle-grid', toggleGrid);
+      onClick('btn-toggle-guides', toggleGuides);
+      onClick('btn-toggle-crop', toggleCropMarks);
+
+      onClick('btn-open-projects', openProjectsModal);
+      onClick('btn-open-projects-drawer', openProjectsModal);
+      onClick('btn-close-projects-modal', closeProjectsModal);
+      onClick('btn-close-projects-modal-footer', closeProjectsModal);
+
+      onClick('btn-open-print', openDirectPrintModal);
+      onClick('btn-close-print-modal', closeDirectPrintModal);
+      onClick('btn-cancel-print', closeDirectPrintModal);
+      onClick('btn-trigger-print-now', triggerDirectPrintNow);
+
+      onClick('btn-export-png', exportPNG);
+      onClick('btn-export-pdf', exportPDF);
+
+      // Contextual Toolbar
+      onClick('tool-btn-add-text', () => addTextElement('New Text', 11, '800'));
+      const fontFamilyEl = document.getElementById('tool-font-family');
+      if (fontFamilyEl) fontFamilyEl.addEventListener('change', (e) => updateSelectedProp('fontFamily', e.target.value));
+      onClick('tool-btn-font-dec', () => changeFontSize(-0.5));
+      onClick('tool-btn-font-inc', () => changeFontSize(0.5));
+      const fontSizeEl = document.getElementById('tool-font-size');
+      if (fontSizeEl) fontSizeEl.addEventListener('input', (e) => updateSelectedProp('fontSize', parseFloat(e.target.value) || 10));
+
+      onClick('tool-btn-bold', () => toggleTextFormat('bold'));
+      onClick('tool-btn-italic', () => toggleTextFormat('italic'));
+      onClick('tool-btn-underline', () => toggleTextFormat('underline'));
+      onClick('tool-btn-uppercase', () => toggleTextFormat('uppercase'));
+
+      onClick('tool-btn-align-left', () => updateSelectedProp('textAlign', 'left'));
+      onClick('tool-btn-align-center', () => updateSelectedProp('textAlign', 'center'));
+      onClick('tool-btn-align-right', () => updateSelectedProp('textAlign', 'right'));
+
+      const colorTextEl = document.getElementById('tool-color-text');
+      if (colorTextEl) colorTextEl.addEventListener('input', (e) => updateSelectedProp('color', e.target.value));
+      const colorBgEl = document.getElementById('tool-color-bg');
+      if (colorBgEl) colorBgEl.addEventListener('input', (e) => updateSelectedProp('backgroundColor', e.target.value));
+      const colorBorderEl = document.getElementById('tool-color-border');
+      if (colorBorderEl) colorBorderEl.addEventListener('input', (e) => updateSelectedProp('borderColor', e.target.value));
+      const borderWidthEl = document.getElementById('tool-border-width');
+      if (borderWidthEl) borderWidthEl.addEventListener('input', (e) => updateSelectedProp('borderWidth', e.target.value + 'px'));
+      const rotDegEl = document.getElementById('tool-rotation-deg');
+      if (rotDegEl) rotDegEl.addEventListener('input', (e) => updateSelectedProp('rotation', parseFloat(e.target.value) || 0));
+
+      ['w', 'h', 'x', 'y'].forEach(axis => {
+        const inp = document.getElementById(`tool-pos-${axis}-mm`);
+        if (inp) inp.addEventListener('change', (e) => onMmPosInput(axis, e.target.value));
+      });
+
+      onClick('tool-btn-edit-photo', () => openPhotoEditor(selectedElementId));
+      onClick('tool-btn-forward', () => changeZIndex(1));
+      onClick('tool-btn-backward', () => changeZIndex(-1));
+      onClick('tool-btn-duplicate', duplicateSelectedElement);
+      onClick('tool-btn-lock', toggleLockSelectedElement);
+      onClick('btn-delete-selected', () => deleteSelectedElement());
+
+      // Templates
+      document.querySelectorAll('.tmpl-pill').forEach(btn => {
+        btn.addEventListener('click', () => filterTemplates(btn.getAttribute('data-tmpl-cat'), btn));
+      });
+      onClick('btn-save-custom-tmpl', saveCurrentPageAsTemplate);
+
+      // Text & Info
+      onClick('btn-add-heading', () => addTextElement('HEADING TITLE', 14, '800'));
+      onClick('btn-add-subheading', () => addTextElement('Subheading Text', 10, '600'));
+      onClick('btn-add-body', () => addTextElement('Body details here', 8, '400'));
+      onClick('btn-reset-defaults', resetToStandardDefaults);
+
+      document.querySelectorAll('[data-sync-id]').forEach(input => {
+        input.addEventListener('input', () => syncInputToCanvas(input));
+      });
+
+      // MS Symbols
+      const symSearch = document.getElementById('symbol-search-input');
+      if (symSearch) symSearch.addEventListener('input', (e) => filterSymbolLibrary(e.target.value));
+
+      document.querySelectorAll('[data-shape]').forEach(btn => {
+        btn.addEventListener('click', () => addShapeElement(btn.getAttribute('data-shape')));
+      });
+      document.querySelectorAll('[data-icon]').forEach(btn => {
+        btn.addEventListener('click', () => addIconElement(btn.getAttribute('data-icon')));
+      });
+      document.querySelectorAll('[data-text-sym]').forEach(btn => {
+        btn.addEventListener('click', () => addTextElement(btn.getAttribute('data-text-sym'), 15, '800'));
+      });
+
+      // Uploads & Web Media
+      onClick('btn-add-url-image', () => {
+        const urlInp = document.getElementById('input-web-image-url');
+        addUrlImage(urlInp ? urlInp.value.trim() : '');
+      });
+      document.querySelectorAll('.btn-preset-url').forEach(btn => {
+        btn.addEventListener('click', () => addUrlImage(btn.getAttribute('data-preset-url')));
+      });
+      onClick('btn-search-online-icons', () => searchOnlineIcons());
+      const iconQueryInp = document.getElementById('input-online-icon-query');
+      if (iconQueryInp) {
+        iconQueryInp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') searchOnlineIcons();
+        });
+      }
+      document.querySelectorAll('.btn-tag').forEach(tag => {
+        tag.addEventListener('click', () => searchOnlineIcons(tag.getAttribute('data-icon-tag')));
+      });
+
+      onClick('btn-trigger-photo-upload', () => document.getElementById('file-photo-upload')?.click());
+      document.getElementById('file-photo-upload')?.addEventListener('change', uploadPhotoFrame);
+      onClick('btn-edit-portrait-photo', () => openPhotoEditor('elem-photo-frame'));
+
+      onClick('btn-open-sig-modal', openSignatureModal);
+      onClick('btn-trigger-sig-upload', () => document.getElementById('file-sig-upload')?.click());
+      document.getElementById('file-sig-upload')?.addEventListener('change', uploadSigImage);
+
+      onClick('btn-trigger-custom-image', () => document.getElementById('file-custom-image')?.click());
+      document.getElementById('file-custom-image')?.addEventListener('change', uploadCustomImage);
+
+      // Photo Editor Modal
+      onClick('btn-close-photo-modal', closePhotoEditor);
+      onClick('btn-cancel-photo-modal', closePhotoEditor);
+      onClick('btn-reset-photo-editor', resetPhotoEditorControls);
+      onClick('btn-apply-photo-editor', applyPhotoEditorChanges);
+
+      document.querySelectorAll('.photo-asp-btn').forEach(btn => {
+        btn.addEventListener('click', () => setPhotoAspect(btn.getAttribute('data-aspect'), btn));
+      });
+      document.querySelectorAll('.photo-flt-btn').forEach(btn => {
+        btn.addEventListener('click', () => setPhotoFilter(btn.getAttribute('data-filter'), btn));
+      });
+      ['slider-photo-bright', 'slider-photo-contrast', 'slider-photo-saturate', 'slider-photo-blur', 'slider-photo-zoom', 'slider-photo-pan-x', 'slider-photo-pan-y'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', updatePhotoEditorPreview);
+      });
+      onClick('btn-photo-rot-left', () => rotatePhoto(-90));
+      onClick('btn-photo-rot-right', () => rotatePhoto(90));
+      onClick('btn-photo-flip-h', () => flipPhoto('h'));
+      onClick('btn-photo-flip-v', () => flipPhoto('v'));
+
+      // Signature Pad Modal
+      onClick('btn-close-sig-modal', closeSignatureModal);
+      onClick('btn-cancel-sig', closeSignatureModal);
+      onClick('btn-clear-sig-canvas', clearSigCanvas);
+      onClick('btn-apply-sig', saveCanvasSignature);
+
+      // Pages & Projects
+      onClick('btn-create-page', createNewPage);
+      onClick('btn-dup-page', duplicateCurrentPage);
+      onClick('btn-save-project-storage', saveCurrentProjectToStorage);
+      onClick('btn-export-json', exportProjectJSON);
+      onClick('btn-trigger-import-json', () => document.getElementById('file-import-json')?.click());
+      document.getElementById('file-import-json')?.addEventListener('change', importProjectJSON);
+
+      // Size & mm
+      onClick('preset-cr80-port', () => applyMmPreset(54, 85.6, 11));
+      onClick('preset-cr80-land', () => applyMmPreset(85.6, 54, 11));
+      onClick('preset-badge-63x88', () => applyMmPreset(63, 88, 12));
+      document.getElementById('input-card-mm-w')?.addEventListener('input', updateCardMmDimensions);
+      document.getElementById('input-card-mm-h')?.addEventListener('input', updateCardMmDimensions);
+      document.getElementById('input-card-radius-px')?.addEventListener('input', updateCardMmDimensions);
+      document.getElementById('input-card-bg-color')?.addEventListener('input', (e) => updateCardBgColor(e.target.value));
+
+      // Side View, Zoom & Gap
+      onClick('btn-view-both', () => setViewSide('both'));
+      onClick('btn-view-front', () => setViewSide('front'));
+      onClick('btn-view-back', () => setViewSide('back'));
+
+      onClick('btn-zoom-out', () => {
+        const cur = parseInt(document.getElementById('input-studio-zoom')?.value || '115', 10);
+        setStudioZoom(Math.max(50, cur - 10));
+      });
+      onClick('btn-zoom-in', () => {
+        const cur = parseInt(document.getElementById('input-studio-zoom')?.value || '115', 10);
+        setStudioZoom(Math.min(200, cur + 10));
+      });
+      document.getElementById('input-studio-zoom')?.addEventListener('input', (e) => updateStudioZoom(e.target.value));
+      document.getElementById('input-card-gap')?.addEventListener('input', (e) => updateCardGap(e.target.value));
+      onClick('btn-zoom-fit', () => {
+        setStudioZoom(115);
+        setCardGap(56);
+      });
+
+      ['front-card-canvas', 'back-card-canvas'].forEach(cid => {
+        document.getElementById(cid)?.addEventListener('click', (e) => {
+          if (e.target.id === cid || e.target.tagName === 'svg' || e.target.tagName === 'path') {
+            deselectAll();
+          }
+        });
+      });
+
+      window.addEventListener('mousemove', onWindowMouseMove);
+      window.addEventListener('mouseup', onWindowMouseUp);
+      window.addEventListener('touchmove', onWindowTouchMove, { passive: false });
+      window.addEventListener('touchend', onWindowMouseUp);
+
+      window.addEventListener('keydown', (e) => {
+        const active = document.activeElement;
+        const isEditingText = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedElementId && !isEditingText) {
+          e.preventDefault();
+          deleteSelectedElement();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !isEditingText) {
+          e.preventDefault();
+          undo();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !isEditingText) {
+          e.preventDefault();
+          redo();
+        }
+      });
+    }
+
+    // ================= DRAWER & RAIL =================
+    function toggleRailDrawer(tab) {
+      const panel = document.getElementById('sidebar-drawer-panel');
+      const title = document.getElementById('drawer-panel-title');
+      const icon = document.getElementById('drawer-title-icon');
+      if (!panel) return;
+
+      ['designs', 'text', 'symbols', 'uploads', 'pages', 'size', 'layers'].forEach(t => {
+        const content = document.getElementById(`drawer-content-${t}`);
+        const btn = document.getElementById(`rail-btn-${t}`);
+        if (content) content.classList.add('hidden');
+        if (btn) btn.className = "w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent shrink-0";
+      });
+
+      if (isDrawerOpen && activeDrawerTab === tab) {
+        closeDrawer();
+        return;
+      }
+
+      isDrawerOpen = true;
+      activeDrawerTab = tab;
+      panel.style.display = 'flex';
+
+      const activeBtn = document.getElementById(`rail-btn-${tab}`);
+      if (activeBtn) activeBtn.className = "w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-blue-400 bg-slate-900 border border-slate-800 shadow-md shrink-0";
+
+      const content = document.getElementById(`drawer-content-${tab}`);
+      if (content) content.classList.remove('hidden');
+
+      const titles = {
+        designs: { text: 'Card Templates', icon: 'fa-palette' },
+        text: { text: 'Text & Employee Info', icon: 'fa-font' },
+        symbols: { text: 'MS Office Symbols', icon: 'fa-shapes' },
+        uploads: { text: 'Uploads & Web Media', icon: 'fa-cloud-arrow-up' },
+        pages: { text: 'Pages & Save', icon: 'fa-cubes' },
+        size: { text: 'Card Size (mm)', icon: 'fa-ruler-combined' },
+        layers: { text: 'Canvas Layer Stack', icon: 'fa-layer-group' }
+      };
+
+      if (titles[tab] && title && icon) {
+        title.innerText = titles[tab].text;
+        icon.className = `fa-solid ${titles[tab].icon} text-blue-400`;
+      }
+
+      if (tab === 'designs') renderTemplatesGrid();
+    }
+
+    function closeDrawer() {
+      isDrawerOpen = false;
+      const panel = document.getElementById('sidebar-drawer-panel');
+      if (panel) panel.style.display = 'none';
+      ['designs', 'text', 'symbols', 'uploads', 'pages', 'size', 'layers'].forEach(t => {
+        const btn = document.getElementById(`rail-btn-${t}`);
+        if (btn) btn.className = "w-14 h-14 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent shrink-0";
+      });
+    }
+
+    // ================= 2-WAY FORM SYNC =================
+    function syncInputToCanvas(input) {
+      const syncId = input.getAttribute('data-sync-id');
+      const item = elementsState.find(el => el.id === syncId);
+      if (item) {
+        item.text = input.value;
+        syncPageElements();
+        renderAllCanvasElements();
+        pushHistory();
+      }
+    }
+
+    function populateInputsFromState() {
+      document.querySelectorAll('[data-sync-id]').forEach(input => {
+        const syncId = input.getAttribute('data-sync-id');
+        const item = elementsState.find(el => el.id === syncId);
+        input.value = item ? (item.text || '') : '';
+      });
+    }
+
+    // ================= ADDING ELEMENTS =================
+    function addTextElement(defaultText, size = 10, weight = '600') {
+      const newId = 'elem-text-' + Date.now();
+      elementsState.push({
+        id: newId,
+        side: activeCardSide,
+        type: 'text',
+        text: defaultText,
+        x: mmToPx(10),
+        y: mmToPx(32),
+        w: mmToPx(34),
+        h: mmToPx(6),
+        fontSize: size,
+        fontFamily: 'Montserrat',
+        fontWeight: weight,
+        color: '#0f172a',
+        textAlign: 'center',
+        zIndex: 20
+      });
+      syncPageElements();
+      renderAllCanvasElements();
+      selectElement(newId);
+      pushHistory();
+      showToast('Text element added');
+    }
+
+    function addShapeElement(shapeType) {
+      const newId = 'elem-shape-' + Date.now();
+      elementsState.push({
+        id: newId,
+        side: activeCardSide,
+        type: 'shape',
+        shapeType: shapeType,
+        x: mmToPx(12),
+        y: mmToPx(28),
+        w: mmToPx(30),
+        h: mmToPx(12),
+        backgroundColor: '#0052a5',
+        borderColor: '#0f172a',
+        borderWidth: '0px',
+        zIndex: 15
+      });
+      syncPageElements();
+      renderAllCanvasElements();
+      selectElement(newId);
+      pushHistory();
+      showToast('Shape added to card');
+    }
+
+    function addIconElement(iconClass) {
+      const newId = 'elem-icon-' + Date.now();
+      elementsState.push({
+        id: newId,
+        side: activeCardSide,
+        type: 'icon',
+        iconClass: iconClass,
+        x: mmToPx(21),
+        y: mmToPx(28),
+        w: mmToPx(12),
+        h: mmToPx(12),
+        fontSize: 28,
+        color: '#0052a5',
+        zIndex: 15
+      });
+      syncPageElements();
+      renderAllCanvasElements();
+      selectElement(newId);
+      pushHistory();
+      showToast('Icon added to card');
+    }
+
+    function addUrlImage(url) {
+      if (!url) {
+        showToast('Please provide an image URL', 'error');
+        return;
+      }
+      const newId = 'elem-img-' + Date.now();
+      elementsState.push({
+        id: newId,
+        side: activeCardSide,
+        type: 'image',
+        src: url,
+        x: mmToPx(15),
+        y: mmToPx(24),
+        w: mmToPx(24),
+        h: mmToPx(24),
+        zIndex: 15
+      });
+      syncPageElements();
+      renderAllCanvasElements();
+      selectElement(newId);
+      pushHistory();
+      showToast('Image added to card');
+    }
+
+    function syncPageElements() {
+      const curPage = projectState.pages.find(p => p.id === projectState.activePageId);
+      if (curPage) curPage.elements = elementsState;
+    }
+
+    // ================= CANVAS RENDERING =================
+    function renderAllCanvasElements() {
+      const frontCanvas = document.getElementById('front-card-canvas');
+      const backCanvas = document.getElementById('back-card-canvas');
+      if (!frontCanvas || !backCanvas) return;
+
+      const waveFront = document.getElementById('front-wave-bg');
+      const waveBack = document.getElementById('back-wave-bg');
+
+      frontCanvas.innerHTML = '';
+      backCanvas.innerHTML = '';
+
+      if (waveFront) frontCanvas.appendChild(waveFront);
+      if (waveBack) backCanvas.appendChild(waveBack);
+
+      elementsState.forEach(item => {
+        if (item.hidden) return;
+        const targetCanvas = item.side === 'back' ? backCanvas : frontCanvas;
+
+        const elemDiv = document.createElement('div');
+        elemDiv.className = `studio-element ${selectedElementId === item.id ? 'selected' : ''} ${item.locked ? 'locked' : ''}`;
+        elemDiv.id = item.id;
+        elemDiv.style.left = item.x + 'px';
+        elemDiv.style.top = item.y + 'px';
+        elemDiv.style.width = item.w + 'px';
+        elemDiv.style.height = item.h + 'px';
+        elemDiv.style.zIndex = item.zIndex || 10;
+        if (item.rotation) elemDiv.style.transform = `rotate(${item.rotation}deg)`;
+
+        if (item.type === 'text') {
+          elemDiv.style.fontSize = item.fontSize + 'px';
+          elemDiv.style.fontFamily = item.fontFamily || 'Montserrat';
+          elemDiv.style.fontWeight = item.fontWeight || 'normal';
+          elemDiv.style.fontStyle = item.fontStyle || 'normal';
+          elemDiv.style.textDecoration = item.textDecoration || 'none';
+          elemDiv.style.color = item.color || '#0f172a';
+          elemDiv.style.justifyContent = item.textAlign === 'center' ? 'center' : (item.textAlign === 'right' ? 'flex-end' : 'flex-start');
+          elemDiv.style.textAlign = item.textAlign || 'left';
+          elemDiv.style.whiteSpace = 'pre-line';
+          if (item.borderBottom) elemDiv.style.borderBottom = item.borderBottom;
+          elemDiv.innerText = item.text || '';
+
+          elemDiv.ondblclick = (e) => {
+            e.stopPropagation();
+            if (item.locked) return;
+            elemDiv.contentEditable = 'true';
+            elemDiv.focus();
+            elemDiv.onblur = () => {
+              elemDiv.contentEditable = 'false';
+              item.text = elemDiv.innerText;
+              syncPageElements();
+              populateInputsFromState();
+              pushHistory();
+            };
+          };
+        } else if (item.type === 'image') {
+          const img = document.createElement('img');
+          img.src = item.src;
+          img.crossOrigin = 'anonymous';
+          img.onerror = () => {
+            img.src = 'https://placehold.co/200x200/e2e8f0/475569?text=Image';
+          };
+          img.className = 'w-full h-full object-cover pointer-events-none';
+          if (item.borderRadius) img.style.borderRadius = item.borderRadius;
+          if (item.borderWidth) {
+            img.style.borderWidth = item.borderWidth;
+            img.style.borderStyle = 'solid';
+            img.style.borderColor = item.borderColor || '#ffffff';
+          }
+          elemDiv.appendChild(img);
+        } else if (item.type === 'shape') {
+          const svgMarkup = getSvgShapeMarkup(item.shapeType, item);
+          if (svgMarkup) {
+            elemDiv.innerHTML = svgMarkup;
+          } else {
+            elemDiv.style.backgroundColor = item.backgroundColor || '#0052a5';
+            if (item.shapeType === 'rounded') elemDiv.style.borderRadius = '8px';
+            if (item.shapeType === 'circle') elemDiv.style.borderRadius = '50%';
+          }
+          if (item.borderWidth && item.borderWidth !== '0px') {
+            elemDiv.style.borderWidth = item.borderWidth;
+            elemDiv.style.borderStyle = 'solid';
+            elemDiv.style.borderColor = item.borderColor || '#0052a5';
+          }
+        } else if (item.type === 'icon') {
+          const icon = document.createElement('i');
+          icon.className = `fa-solid ${item.iconClass} pointer-events-none`;
+          icon.style.fontSize = (item.fontSize || Math.min(item.w, item.h) * 0.85) + 'px';
+          icon.style.color = item.color || '#0052a5';
+          elemDiv.appendChild(icon);
+        }
+
+        elemDiv.onmousedown = (e) => onElementMouseDown(e, item.id);
+        elemDiv.ontouchstart = (e) => onElementMouseDown(e, item.id);
+
+        if (selectedElementId === item.id && !item.locked) {
+          ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach(h => {
+            const handleDiv = document.createElement('div');
+            handleDiv.className = `handle handle-${h}`;
+            handleDiv.onmousedown = (e) => onHandleMouseDown(e, item.id, h);
+            handleDiv.ontouchstart = (e) => onHandleMouseDown(e, item.id, h);
+            elemDiv.appendChild(handleDiv);
+          });
+
+          const rotLine = document.createElement('div');
+          rotLine.className = 'handle-rotate-line';
+          elemDiv.appendChild(rotLine);
+
+          const rotBtn = document.createElement('div');
+          rotBtn.className = 'handle-rotate';
+          rotBtn.onmousedown = (e) => onRotateMouseDown(e, item.id);
+          rotBtn.ontouchstart = (e) => onRotateMouseDown(e, item.id);
+          elemDiv.appendChild(rotBtn);
+
+          const delBtn = document.createElement('div');
+          delBtn.className = 'floating-delete-btn';
+          delBtn.title = 'Delete Element';
+          delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+          delBtn.onmousedown = (e) => {
+            e.stopPropagation();
+            deleteSelectedElement(item.id);
+          };
+          elemDiv.appendChild(delBtn);
+        }
+
+        targetCanvas.appendChild(elemDiv);
+      });
+
+      renderLayersList();
+    }
+
+    function getSvgShapeMarkup(type, item) {
+      const fill = item.backgroundColor || '#0052a5';
+      const shapes = {
+        'line-zigzag': `<svg viewBox="0 0 100 20" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,10 L 25,0 L 50,20 L 75,0 L 100,10" stroke="${fill}" stroke-width="4" fill="none"/></svg>`,
+        'line-curved': `<svg viewBox="0 0 100 20" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,10 Q 25,-10 50,10 T 100,10" stroke="${fill}" stroke-width="4" fill="none"/></svg>`,
+        'line-scribble': `<svg viewBox="0 0 100 30" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,15 C 20,35 30,-5 50,20 C 70,40 80,-10 100,15" stroke="${fill}" stroke-width="4" fill="none"/></svg>`,
+        'line-scallop': `<svg viewBox="0 0 100 20" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,5 Q 12.5,20 25,5 T 50,5 T 75,5 T 100,5" stroke="${fill}" stroke-width="4" fill="none"/></svg>`,
+        'line-bar': `<svg viewBox="0 0 100 10" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><rect width="100" height="10" rx="3" fill="${fill}"/></svg>`,
+        'line-vertical': `<svg viewBox="0 0 10 100" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><rect width="10" height="100" rx="3" fill="${fill}"/></svg>`,
+        'line-dashed': `<svg viewBox="0 0 100 10" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><line x1="0" y1="5" x2="100" y2="5" stroke="${fill}" stroke-width="6" stroke-dasharray="12,8"/></svg>`,
+        'line-dotted': `<svg viewBox="0 0 100 10" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><line x1="0" y1="5" x2="100" y2="5" stroke="${fill}" stroke-width="6" stroke-linecap="round" stroke-dasharray="1,12"/></svg>`,
+        'line-arrow': `<svg viewBox="0 0 100 20" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><line x1="0" y1="10" x2="80" y2="10" stroke="${fill}" stroke-width="4"/><polygon points="75,0 100,10 75,20" fill="${fill}"/></svg>`,
+        'flag': `<svg viewBox="0 0 100 80" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><rect x="0" y="0" width="8" height="80" fill="#475569"/><path d="M 8,5 L 90,5 L 70,30 L 90,55 L 8,55 Z" fill="${fill}"/></svg>`,
+        'flag-wave': `<svg viewBox="0 0 100 60" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,10 Q 25,0 50,10 T 100,10 L 100,50 Q 75,40 50,50 T 0,50 Z" fill="${fill}"/></svg>`,
+        'banner': `<svg viewBox="0 0 100 50" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,10 L 20,25 L 0,40 L 20,40 L 20,10 Z M 100,10 L 80,25 L 100,40 L 80,40 L 80,10 Z" fill="${fill}" opacity="0.7"/><rect x="15" y="5" width="70" height="35" fill="${fill}"/></svg>`,
+        'bookmark': `<svg viewBox="0 0 60 100" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,0 L 60,0 L 60,100 L 30,75 L 0,100 Z" fill="${fill}"/></svg>`,
+        'wave': `<svg viewBox="0 0 100 50" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,20 C 30,0 70,40 100,20 L 100,50 L 0,50 Z" fill="${fill}"/></svg>`,
+        'wave-double': `<svg viewBox="0 0 100 50" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,15 Q 25,35 50,15 T 100,15 L 100,50 L 0,50 Z" fill="${fill}" opacity="0.4"/><path d="M 0,25 Q 25,5 50,25 T 100,25 L 100,50 L 0,50 Z" fill="${fill}"/></svg>`,
+        'wave-ripple': `<svg viewBox="0 0 100 30" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,10 Q 12.5,0 25,10 T 50,10 T 75,10 T 100,10" stroke="${fill}" stroke-width="4" fill="none"/><path d="M 0,20 Q 12.5,10 25,20 T 50,20 T 75,20 T 100,20" stroke="${fill}" stroke-width="3" opacity="0.6" fill="none"/></svg>`,
+        'wave-header': `<svg viewBox="0 0 100 50" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,0 L 100,0 L 100,30 Q 50,50 0,30 Z" fill="${fill}"/></svg>`,
+        'box-3d': `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><polygon points="20,20 70,20 70,70 20,70" fill="${fill}"/><polygon points="20,20 35,5 85,5 70,20" fill="${fill}" opacity="0.75"/><polygon points="70,20 85,5 85,55 70,70" fill="${fill}" opacity="0.5"/></svg>`,
+        'triangle': `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><polygon points="50,0 100,100 0,100" fill="${fill}"/></svg>`,
+        'diamond': `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><polygon points="50,0 100,50 50,100 0,50" fill="${fill}"/></svg>`,
+        'shield': `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,0 L 100,0 L 100,50 C 100,85 50,100 50,100 C 50,100 0,85 0,50 Z" fill="${fill}"/></svg>`,
+        'scroll': `<svg viewBox="0 0 100 80" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 10,10 C 20,0 80,0 90,10 L 90,70 C 80,60 20,60 10,70 Z" fill="${fill}" stroke="#b45309" stroke-width="3"/></svg>`,
+        'arrow-block-right': `<svg viewBox="0 0 100 50" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,15 L 60,15 L 60,0 L 100,25 L 60,50 L 60,35 L 0,35 Z" fill="${fill}"/></svg>`,
+        'arrow-block-left': `<svg viewBox="0 0 100 50" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 100,15 L 40,15 L 40,0 L 0,25 L 40,50 L 40,35 L 100,35 Z" fill="${fill}"/></svg>`,
+        'arrow-block-double': `<svg viewBox="0 0 100 50" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 25,0 L 0,25 L 25,50 L 25,35 L 75,35 L 75,50 L 100,25 L 75,0 L 75,15 L 25,15 Z" fill="${fill}"/></svg>`,
+        'arrow-curved': `<svg viewBox="0 0 100 80" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 10,70 Q 10,10 70,10 L 70,0 L 100,20 L 70,40 L 70,25 Q 25,25 25,70 Z" fill="${fill}"/></svg>`,
+        'cylinder': `<svg viewBox="0 0 60 100" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><ellipse cx="30" cy="15" rx="30" ry="15" fill="${fill}"/><rect x="0" y="15" width="60" height="70" fill="${fill}"/><ellipse cx="30" cy="85" rx="30" ry="15" fill="#000000" opacity="0.25"/></svg>`,
+        'roller': `<svg viewBox="0 0 100 50" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><rect x="15" y="10" width="70" height="30" rx="5" fill="${fill}"/><ellipse cx="15" cy="25" rx="10" ry="15" fill="${fill}"/><ellipse cx="85" cy="25" rx="10" ry="15" fill="${fill}"/></svg>`,
+        'drum': `<svg viewBox="0 0 80 100" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><ellipse cx="40" cy="18" rx="36" ry="14" fill="${fill}" stroke="#ffffff" stroke-width="2"/><rect x="4" y="18" width="72" height="64" fill="${fill}"/><ellipse cx="40" cy="82" rx="36" ry="14" fill="${fill}" opacity="0.7"/></svg>`,
+        'database': `<svg viewBox="0 0 60 100" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><ellipse cx="30" cy="15" rx="30" ry="12" fill="${fill}"/><rect x="0" y="15" width="60" height="25" fill="${fill}"/><ellipse cx="30" cy="40" rx="30" ry="10" fill="${fill}" opacity="0.8"/><rect x="0" y="40" width="60" height="25" fill="${fill}"/><ellipse cx="30" cy="65" rx="30" ry="10" fill="${fill}" opacity="0.8"/><rect x="0" y="65" width="60" height="25" fill="${fill}"/><ellipse cx="30" cy="90" rx="30" ry="10" fill="#000" opacity="0.2"/></svg>`,
+        'flow-process': `<svg viewBox="0 0 100 60" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><rect width="100" height="60" fill="${fill}" stroke="#ffffff" stroke-width="2"/></svg>`,
+        'flow-decision': `<svg viewBox="0 0 100 60" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><polygon points="50,0 100,30 50,60 0,30" fill="${fill}" stroke="#ffffff" stroke-width="2"/></svg>`,
+        'callout-speech': `<svg viewBox="0 0 100 80" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 0,0 L 100,0 L 100,60 L 40,60 L 20,80 L 25,60 L 0,60 Z" fill="${fill}"/></svg>`,
+        'callout-rounded': `<svg viewBox="0 0 100 80" preserveAspectRatio="none" class="w-full h-full pointer-events-none"><path d="M 10,0 L 90,0 Q 100,0 100,10 L 100,50 Q 100,60 90,60 L 40,60 L 20,80 L 25,60 L 10,60 Q 0,60 0,50 L 0,10 Q 0,0 10,0 Z" fill="${fill}"/></svg>`
+      };
+      return shapes[type] || '';
+    }
+
+    // ================= SELECTION & TOOLBAR =================
+    function selectElement(id) {
+      selectedElementId = id;
+      const item = elementsState.find(el => el.id === id);
+      if (item) {
+        activeCardSide = item.side;
+        updateToolbarFromElement(item);
+        highlightCorrespondingInput(id);
+      }
+      renderAllCanvasElements();
+    }
+
+    function deselectAll() {
+      selectedElementId = null;
+      const badge = document.getElementById('selected-type-badge');
+      if (badge) badge.innerText = 'NONE';
+      document.getElementById('toolbar-text-group')?.classList.add('hidden');
+      document.getElementById('tool-btn-edit-photo')?.classList.add('hidden');
+      renderAllCanvasElements();
+    }
+
+    function updateToolbarFromElement(item) {
+      const badge = document.getElementById('selected-type-badge');
+      if (badge) badge.innerText = item.type.toUpperCase();
+
+      if (item.type === 'text') {
+        document.getElementById('toolbar-text-group')?.classList.remove('hidden');
+        const ff = document.getElementById('tool-font-family');
+        const fs = document.getElementById('tool-font-size');
+        const ct = document.getElementById('tool-color-text');
+        if (ff) ff.value = item.fontFamily || 'Montserrat';
+        if (fs) fs.value = item.fontSize || 10;
+        if (ct && item.color && item.color.startsWith('#')) ct.value = item.color;
+      } else {
+        document.getElementById('toolbar-text-group')?.classList.add('hidden');
+      }
+
+      if (item.type === 'icon' && item.color && item.color.startsWith('#')) {
+        const ct = document.getElementById('tool-color-text');
+        if (ct) ct.value = item.color;
+      }
+      if (item.type === 'shape' && item.backgroundColor && item.backgroundColor.startsWith('#')) {
+        const cb = document.getElementById('tool-color-bg');
+        if (cb) cb.value = item.backgroundColor;
+      }
+
+      const rotInp = document.getElementById('tool-rotation-deg');
+      if (rotInp) rotInp.value = item.rotation || 0;
+
+      if (item.type === 'image') {
+        document.getElementById('tool-btn-edit-photo')?.classList.remove('hidden');
+      } else {
+        document.getElementById('tool-btn-edit-photo')?.classList.add('hidden');
+      }
+
+      const wInp = document.getElementById('tool-pos-w-mm');
+      const hInp = document.getElementById('tool-pos-h-mm');
+      const xInp = document.getElementById('tool-pos-x-mm');
+      const yInp = document.getElementById('tool-pos-y-mm');
+      if (wInp) wInp.value = pxToMm(item.w);
+      if (hInp) hInp.value = pxToMm(item.h);
+      if (xInp) xInp.value = pxToMm(item.x);
+      if (yInp) yInp.value = pxToMm(item.y);
+
+      const lockBtn = document.getElementById('tool-btn-lock');
+      if (lockBtn) {
+        lockBtn.innerHTML = item.locked
+          ? '<i class="fa-solid fa-lock text-red-400"></i> <span>Unlock</span>'
+          : '<i class="fa-solid fa-lock-open"></i> <span>Lock</span>';
+      }
+    }
+
+    function updateSelectedProp(prop, val) {
+      if (!selectedElementId) return;
+      const item = elementsState.find(el => el.id === selectedElementId);
+      if (item) {
+        item[prop] = val;
+        syncPageElements();
+        renderAllCanvasElements();
+        pushHistory();
+      }
+    }
+
+    function changeFontSize(delta) {
+      if (!selectedElementId) return;
+      const item = elementsState.find(el => el.id === selectedElementId);
+      if (item && item.type === 'text') {
+        item.fontSize = Math.max(4, (item.fontSize || 10) + delta);
+        const fs = document.getElementById('tool-font-size');
+        if (fs) fs.value = item.fontSize;
+        syncPageElements();
+        renderAllCanvasElements();
+        pushHistory();
+      }
+    }
+
+    function toggleTextFormat(fmt) {
+      if (!selectedElementId) return;
+      const item = elementsState.find(el => el.id === selectedElementId);
+      if (item && item.type === 'text') {
+        if (fmt === 'bold') item.fontWeight = (item.fontWeight === 'bold' || item.fontWeight === '800' || item.fontWeight === '900') ? 'normal' : '800';
+        if (fmt === 'italic') item.fontStyle = item.fontStyle === 'italic' ? 'normal' : 'italic';
+        if (fmt === 'underline') item.textDecoration = item.textDecoration === 'underline' ? 'none' : 'underline';
+        if (fmt === 'uppercase') item.text = (item.text || '').toUpperCase();
+        syncPageElements();
+        populateInputsFromState();
+        renderAllCanvasElements();
+        pushHistory();
+      }
+    }
+
+    function onMmPosInput(axis, mmVal) {
+      if (!selectedElementId) return;
+      const item = elementsState.find(el => el.id === selectedElementId);
+      if (item) {
+        const px = mmToPx(mmVal);
+        if (axis === 'w') item.w = Math.max(5, px);
+        if (axis === 'h') item.h = Math.max(2, px);
+        if (axis === 'x') item.x = px;
+        if (axis === 'y') item.y = px;
+        syncPageElements();
+        renderAllCanvasElements();
+        pushHistory();
+      }
+    }
+
+    function changeZIndex(delta) {
+      if (!selectedElementId) return;
+      const item = elementsState.find(el => el.id === selectedElementId);
+      if (item) {
+        item.zIndex = Math.max(1, (item.zIndex || 10) + delta);
+        syncPageElements();
+        renderAllCanvasElements();
+        pushHistory();
+      }
+    }
+
+    function duplicateSelectedElement() {
+      if (!selectedElementId) return;
+      const item = elementsState.find(el => el.id === selectedElementId);
+      if (item) {
+        const newItem = JSON.parse(JSON.stringify(item));
+        newItem.id = 'elem-' + Date.now();
+        newItem.x += 12;
+        newItem.y += 12;
+        elementsState.push(newItem);
+        syncPageElements();
+        renderAllCanvasElements();
+        selectElement(newItem.id);
+        pushHistory();
+        showToast('Element duplicated');
+      }
+    }
+
+    function toggleLockSelectedElement() {
+      if (!selectedElementId) return;
+      const item = elementsState.find(el => el.id === selectedElementId);
+      if (item) {
+        item.locked = !item.locked;
+        syncPageElements();
+        updateToolbarFromElement(item);
+        renderAllCanvasElements();
+        pushHistory();
+        showToast(item.locked ? 'Element locked' : 'Element unlocked');
+      }
+    }
+
+    function deleteSelectedElement(targetId = null) {
+      const idToDelete = targetId || selectedElementId;
+      if (!idToDelete) return;
+
+      elementsState = elementsState.filter(el => el.id !== idToDelete);
+      syncPageElements();
+
+      if (selectedElementId === idToDelete) {
+        selectedElementId = null;
+        const badge = document.getElementById('selected-type-badge');
+        if (badge) badge.innerText = 'NONE';
+        document.getElementById('toolbar-text-group')?.classList.add('hidden');
+        document.getElementById('tool-btn-edit-photo')?.classList.add('hidden');
+      }
+
+      renderAllCanvasElements();
+      pushHistory();
+      showToast('Element deleted');
+    }
+
+    function highlightCorrespondingInput(id) {
+      document.querySelectorAll('[data-sync-id]').forEach(inp => {
+        if (inp.getAttribute('data-sync-id') === id) {
+          inp.classList.add('ring-2', 'ring-blue-500');
+        } else {
+          inp.classList.remove('ring-2', 'ring-blue-500');
+        }
+      });
+    }
+
+    // ================= DRAG, RESIZE & ROTATE =================
+    function onElementMouseDown(e, id) {
+      if (e.target.isContentEditable) return;
+      e.stopPropagation();
+      selectElement(id);
+
+      const item = elementsState.find(el => el.id === id);
+      if (!item || item.locked) return;
+
+      const zoom = parseFloat(document.getElementById('input-studio-zoom')?.value || '115') / 100;
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+      dragTarget = item;
+      dragOffset = {
+        x: (clientX / zoom) - item.x,
+        y: (clientY / zoom) - item.y
+      };
+    }
+
+    function onHandleMouseDown(e, id, handleType) {
+      e.stopPropagation();
+      const item = elementsState.find(el => el.id === id);
+      if (!item || item.locked) return;
+
+      resizeTarget = item;
+      activeHandleType = handleType;
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+      initialTransform = {
+        x: item.x,
+        y: item.y,
+        w: item.w,
+        h: item.h,
+        mouseX: clientX,
+        mouseY: clientY
+      };
+    }
+
+    function onRotateMouseDown(e, id) {
+      e.stopPropagation();
+      const item = elementsState.find(el => el.id === id);
+      if (!item || item.locked) return;
+
+      rotateTarget = item;
+      const elemDom = document.getElementById(id);
+      if (!elemDom) return;
+      const rect = elemDom.getBoundingClientRect();
+      initialTransform = {
+        centerX: rect.left + rect.width / 2,
+        centerY: rect.top + rect.height / 2
+      };
+    }
+
+    function onWindowMouseMove(e) {
+      const zoom = parseFloat(document.getElementById('input-studio-zoom')?.value || '115') / 100;
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+      if (dragTarget) {
+        let nx = Math.round((clientX / zoom) - dragOffset.x);
+        let ny = Math.round((clientY / zoom) - dragOffset.y);
+        if (isGridEnabled) {
+          nx = Math.round(nx / 6) * 6;
+          ny = Math.round(ny / 6) * 6;
+        }
+        dragTarget.x = nx;
+        dragTarget.y = ny;
+        renderAllCanvasElements();
+        updateToolbarFromElement(dragTarget);
+      } else if (resizeTarget) {
+        const dx = (clientX - initialTransform.mouseX) / zoom;
+        const dy = (clientY - initialTransform.mouseY) / zoom;
+
+        let nw = initialTransform.w;
+        let nh = initialTransform.h;
+        let nx = initialTransform.x;
+        let ny = initialTransform.y;
+
+        if (activeHandleType.includes('e')) nw = Math.max(8, initialTransform.w + dx);
+        if (activeHandleType.includes('s')) nh = Math.max(4, initialTransform.h + dy);
+        if (activeHandleType.includes('w')) {
+          nw = Math.max(8, initialTransform.w - dx);
+          nx = initialTransform.x + (initialTransform.w - nw);
+        }
+        if (activeHandleType.includes('n')) {
+          nh = Math.max(4, initialTransform.h - dy);
+          ny = initialTransform.y + (initialTransform.h - nh);
+        }
+
+        resizeTarget.w = Math.round(nw);
+        resizeTarget.h = Math.round(nh);
+        resizeTarget.x = Math.round(nx);
+        resizeTarget.y = Math.round(ny);
+
+        renderAllCanvasElements();
+        updateToolbarFromElement(resizeTarget);
+      } else if (rotateTarget) {
+        const rad = Math.atan2(clientY - initialTransform.centerY, clientX - initialTransform.centerX);
+        rotateTarget.rotation = Math.round((rad * (180 / Math.PI)) + 90);
+        renderAllCanvasElements();
+        updateToolbarFromElement(rotateTarget);
+      }
+    }
+
+    function onWindowTouchMove(e) {
+      if (dragTarget || resizeTarget || rotateTarget) {
+        e.preventDefault();
+        onWindowMouseMove(e);
+      }
+    }
+
+    function onWindowMouseUp() {
+      if (dragTarget || resizeTarget || rotateTarget) {
+        dragTarget = null;
+        resizeTarget = null;
+        rotateTarget = null;
+        syncPageElements();
+        pushHistory();
+      }
+    }
+
+    // ================= LAYERS =================
+    function renderLayersList() {
+      const container = document.getElementById('layers-list-container');
+      const badge = document.getElementById('layer-count-badge');
+      if (!container) return;
+
+      if (badge) badge.innerText = `${elementsState.length} Items`;
+      const reversed = [...elementsState].reverse();
+
+      container.innerHTML = reversed.map(item => `
+        <div class="p-2.5 rounded-xl bg-slate-950 border ${selectedElementId === item.id ? 'border-blue-500 bg-blue-950/40' : 'border-slate-800'} flex items-center justify-between text-xs">
+          <div class="flex items-center space-x-2 truncate cursor-pointer flex-1" onclick="selectElement('${item.id}')">
+            <span class="w-2 h-2 rounded-full shrink-0 ${item.side === 'back' ? 'bg-amber-400' : 'bg-blue-400'}"></span>
+            <span class="font-semibold text-white truncate">${item.text || item.shapeType || item.iconClass || item.type}</span>
+          </div>
+          <div class="flex items-center space-x-1 shrink-0">
+            <button onclick="toggleLayerVisibility('${item.id}')" title="Toggle Visibility" class="p-1 text-slate-400 hover:text-white">
+              <i class="fa-solid ${item.hidden ? 'fa-eye-slash text-red-400' : 'fa-eye'}"></i>
+            </button>
+            <button onclick="deleteSelectedElement('${item.id}')" title="Delete Layer" class="p-1 text-slate-400 hover:text-red-400">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function toggleLayerVisibility(id) {
+      const item = elementsState.find(el => el.id === id);
+      if (item) {
+        item.hidden = !item.hidden;
+        syncPageElements();
+        renderAllCanvasElements();
+        pushHistory();
+      }
+    }
+
+    // ================= MULTI-PAGE =================
+    function renderPageSelectors() {
+      const topSelect = document.getElementById('top-page-select');
+      const countBadge = document.getElementById('page-count-badge');
+      const listContainer = document.getElementById('pages-list-container');
+
+      if (topSelect) {
+        topSelect.innerHTML = projectState.pages.map(p => `
+          <option value="${p.id}" ${p.id === projectState.activePageId ? 'selected' : ''}>${p.name}</option>
+        `).join('');
+      }
+
+      if (countBadge) countBadge.innerText = `${projectState.pages.length} Page${projectState.pages.length > 1 ? 's' : ''}`;
+
+      if (listContainer) {
+        listContainer.innerHTML = projectState.pages.map((p, idx) => `
+          <div class="p-2.5 rounded-xl bg-slate-950 border ${p.id === projectState.activePageId ? 'border-blue-500 bg-blue-950/40' : 'border-slate-800'} flex items-center justify-between text-xs gap-1">
+            <span class="font-bold text-white truncate cursor-pointer flex-1" onclick="switchActivePage('${p.id}')">${idx + 1}. ${p.name}</span>
+            <div class="flex items-center space-x-1 shrink-0">
+              <button onclick="renamePage('${p.id}')" title="Rename Page" class="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[10px]">
+                <i class="fa-solid fa-pen"></i>
+              </button>
+              <button onclick="switchActivePage('${p.id}')" class="px-2 py-1 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg text-[10px]">Select</button>
+              ${projectState.pages.length > 1 ? `<button onclick="deletePage('${p.id}')" title="Delete Page" class="p-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-[10px]"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function switchActivePage(pageId) {
+      const page = projectState.pages.find(p => p.id === pageId);
+      if (!page) return;
+
+      projectState.activePageId = pageId;
+      elementsState = page.elements;
+      selectedElementId = null;
+
+      renderPageSelectors();
+      renderAllCanvasElements();
+      populateInputsFromState();
+      showToast(`Active page: ${page.name}`);
+    }
+
+    function createNewPage() {
+      const newId = 'page-' + Date.now();
+      const pageNum = projectState.pages.length + 1;
+      projectState.pages.push({
+        id: newId,
+        name: `Page ${pageNum} - Card`,
+        elements: JSON.parse(JSON.stringify(defaultJamunaElements))
+      });
+      switchActivePage(newId);
+      pushHistory();
+      showToast(`Added Page ${pageNum}`);
+    }
+
+    function duplicateCurrentPage() {
+      const curPage = projectState.pages.find(p => p.id === projectState.activePageId);
+      if (!curPage) return;
+
+      const newId = 'page-' + Date.now();
+      const dupElements = JSON.parse(JSON.stringify(curPage.elements));
+      dupElements.forEach(el => {
+        if (!el.id.startsWith('elem-logo') && !el.id.startsWith('elem-fullname')) {
+          el.id = 'elem-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+        }
+      });
+
+      projectState.pages.push({
+        id: newId,
+        name: `${curPage.name} (Copy)`,
+        elements: dupElements
+      });
+      switchActivePage(newId);
+      pushHistory();
+      showToast('Page duplicated');
+    }
+
+    function renamePage(pageId) {
+      const page = projectState.pages.find(p => p.id === pageId);
+      if (!page) return;
+      const projTitle = document.getElementById('input-project-name')?.value.trim();
+      page.name = projTitle ? `${projTitle} #${projectState.pages.indexOf(page) + 1}` : `${page.name} (Edited)`;
+      renderPageSelectors();
+      pushHistory();
+      showToast(`Renamed to "${page.name}"`);
+    }
+
+    function deletePage(pageId) {
+      if (projectState.pages.length <= 1) return;
+      projectState.pages = projectState.pages.filter(p => p.id !== pageId);
+      switchActivePage(projectState.pages[0].id);
+      pushHistory();
+      showToast('Page deleted');
+    }
+
+    // ================= SAVE / LOAD PROJECTS & JSON =================
+    function saveCurrentProjectToStorage() {
+      const titleInp = document.getElementById('input-project-name');
+      const title = (titleInp ? titleInp.value.trim() : '') || 'Untitled ID Card Project';
+      projectState.title = title;
+
+      let savedList = JSON.parse(localStorage.getItem('saved_id_card_projects') || '[]');
+      const existingIdx = savedList.findIndex(p => p.id === projectState.id);
+
+      const record = {
+        id: projectState.id || ('proj-' + Date.now()),
+        title: title,
+        updatedAt: new Date().toLocaleString(),
+        state: JSON.parse(JSON.stringify(projectState))
+      };
+      projectState.id = record.id;
+
+      if (existingIdx >= 0) savedList[existingIdx] = record;
+      else savedList.push(record);
+
+      localStorage.setItem('saved_id_card_projects', JSON.stringify(savedList));
+      showToast(`Saved "${title}" to browser storage`);
+    }
+
+    function openProjectsModal() {
+      renderSavedProjectsList();
+      document.getElementById('projects-modal')?.classList.remove('hidden');
+    }
+
+    function closeProjectsModal() {
+      document.getElementById('projects-modal')?.classList.add('hidden');
+    }
+
+    function renderSavedProjectsList() {
+      const container = document.getElementById('saved-projects-list');
+      if (!container) return;
+      const savedList = JSON.parse(localStorage.getItem('saved_id_card_projects') || '[]');
+
+      if (savedList.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-slate-500 text-xs">No saved projects found. Click "Save" in Pages & Save to store a project.</div>`;
+        return;
+      }
+
+      container.innerHTML = savedList.map(item => `
+        <div class="p-3 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between text-xs">
+          <div>
+            <h4 class="font-bold text-white text-xs">${item.title}</h4>
+            <span class="text-[10px] text-slate-400">Saved: ${item.updatedAt} • ${item.state.pages.length} Page(s)</span>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button onclick="loadSavedProject('${item.id}')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg text-xs">Load</button>
+            <button onclick="deleteSavedProject('${item.id}')" class="px-2.5 py-1.5 bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg text-xs"><i class="fa-solid fa-trash-can"></i></button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function loadSavedProject(id) {
+      const savedList = JSON.parse(localStorage.getItem('saved_id_card_projects') || '[]');
+      const proj = savedList.find(p => p.id === id);
+      if (!proj) return;
+
+      projectState = proj.state;
+      const activePage = projectState.pages.find(p => p.id === projectState.activePageId) || projectState.pages[0];
+      projectState.activePageId = activePage.id;
+      elementsState = activePage.elements;
+
+      const titleInp = document.getElementById('input-project-name');
+      if (titleInp) titleInp.value = projectState.title;
+      renderPageSelectors();
+      renderAllCanvasElements();
+      populateInputsFromState();
+      closeProjectsModal();
+      pushHistory();
+      showToast(`Loaded "${projectState.title}"`);
+    }
+
+    function deleteSavedProject(id) {
+      let savedList = JSON.parse(localStorage.getItem('saved_id_card_projects') || '[]');
+      savedList = savedList.filter(p => p.id !== id);
+      localStorage.setItem('saved_id_card_projects', JSON.stringify(savedList));
+      renderSavedProjectsList();
+      showToast('Project deleted');
+    }
+
+    function exportProjectJSON() {
+      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(projectState, null, 2));
+      const a = document.createElement('a');
+      a.href = dataStr;
+      a.download = `${projectState.title.replace(/\s+/g, '_')}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('Exported project JSON');
+    }
+
+    function importProjectJSON(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const imported = JSON.parse(evt.target.result);
+          if (imported && Array.isArray(imported.pages) && imported.pages.length > 0) {
+            projectState = imported;
+            const activePage = projectState.pages.find(p => p.id === projectState.activePageId) || projectState.pages[0];
+            projectState.activePageId = activePage.id;
+            elementsState = activePage.elements;
+            const titleInp = document.getElementById('input-project-name');
+            if (titleInp) titleInp.value = projectState.title || 'Imported Project';
+            renderPageSelectors();
+            renderAllCanvasElements();
+            populateInputsFromState();
+            closeProjectsModal();
+            pushHistory();
+            showToast('Imported JSON project');
+          } else {
+            showToast('Invalid project JSON format', 'error');
+          }
+        } catch (err) {
+          showToast('Could not parse JSON file', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // ================= DIRECT PRINT =================
+    function openDirectPrintModal() {
+      document.getElementById('print-modal')?.classList.remove('hidden');
+    }
+
+    function closeDirectPrintModal() {
+      document.getElementById('print-modal')?.classList.add('hidden');
+    }
+
+    function triggerDirectPrintNow() {
+      const showCrop = document.getElementById('print-crop-marks-check')?.checked;
+      const scope = document.getElementById('print-scope-select')?.value || 'all';
+
+      document.querySelectorAll('.crop-elem').forEach(m => {
+        if (showCrop) m.classList.remove('hidden');
+        else m.classList.add('hidden');
+      });
+
+      const prevSide = activeCardSide;
+      if (scope === 'front') setViewSide('front');
+      else if (scope === 'back') setViewSide('back');
+      else setViewSide('both');
+
+      closeDirectPrintModal();
+      deselectAll();
+      setTimeout(() => {
+        window.print();
+        if (scope !== 'all') setViewSide(prevSide);
+      }, 150);
+    }
+
+    // ================= UNDO / REDO =================
+    function pushHistory() {
+      historyStack = historyStack.slice(0, historyIndex + 1);
+      historyStack.push(JSON.stringify(projectState));
+      if (historyStack.length > 40) {
+        historyStack.shift();
+      } else {
+        historyIndex++;
+      }
+      updateHistoryButtons();
+    }
+
+    function undo() {
+      if (historyIndex > 0) {
+        historyIndex--;
+        projectState = JSON.parse(historyStack[historyIndex]);
+        const curPage = projectState.pages.find(p => p.id === projectState.activePageId) || projectState.pages[0];
+        elementsState = curPage.elements;
+        selectedElementId = null;
+        renderPageSelectors();
+        renderAllCanvasElements();
+        populateInputsFromState();
+        updateHistoryButtons();
+        showToast('Undo');
+      }
+    }
+
+    function redo() {
+      if (historyIndex < historyStack.length - 1) {
+        historyIndex++;
+        projectState = JSON.parse(historyStack[historyIndex]);
+        const curPage = projectState.pages.find(p => p.id === projectState.activePageId) || projectState.pages[0];
+        elementsState = curPage.elements;
+        selectedElementId = null;
+        renderPageSelectors();
+        renderAllCanvasElements();
+        populateInputsFromState();
+        updateHistoryButtons();
+        showToast('Redo');
+      }
+    }
+
+    function updateHistoryButtons() {
+      const uBtn = document.getElementById('btn-undo');
+      const rBtn = document.getElementById('btn-redo');
+      if (uBtn) uBtn.disabled = historyIndex <= 0;
+      if (rBtn) rBtn.disabled = historyIndex >= historyStack.length - 1;
+    }
+
+    // ================= GUIDES, GRID, SIZE & VIEW =================
+    function toggleGrid() {
+      isGridEnabled = !isGridEnabled;
+      const vp = document.getElementById('canvas-scroll-viewport');
+      if (vp) {
+        vp.classList.toggle('bg-grid-pattern', !isGridEnabled);
+        vp.classList.toggle('bg-grid-dense', isGridEnabled);
+      }
+      showToast(isGridEnabled ? 'Snap grid enabled' : 'Standard grid');
+    }
+
+    function toggleGuides() {
+      areGuidesEnabled = !areGuidesEnabled;
+      document.querySelectorAll('.id-card-canvas').forEach(c => {
+        c.classList.toggle('card-guides-overlay', areGuidesEnabled);
+      });
+      showToast(areGuidesEnabled ? 'Safe & bleed guides shown' : 'Guides hidden');
+    }
+
+    function toggleCropMarks() {
+      document.querySelectorAll('.crop-elem').forEach(m => m.classList.toggle('hidden'));
+      showToast('Toggled crop marks');
+    }
+
+    function applyMmPreset(wMm, hMm, radiusPx) {
+      const wInp = document.getElementById('input-card-mm-w');
+      const hInp = document.getElementById('input-card-mm-h');
+      const rInp = document.getElementById('input-card-radius-px');
+      if (wInp) wInp.value = wMm;
+      if (hInp) hInp.value = hMm;
+      if (rInp) rInp.value = radiusPx;
+      updateCardMmDimensions();
+      showToast(`Size set to ${wMm} × ${hMm} mm`);
+    }
+
+    function updateCardMmDimensions() {
+      const wMm = parseFloat(document.getElementById('input-card-mm-w')?.value) || 54;
+      const hMm = parseFloat(document.getElementById('input-card-mm-h')?.value) || 85.6;
+      const rPx = parseInt(document.getElementById('input-card-radius-px')?.value || '11', 10);
+
+      document.documentElement.style.setProperty('--card-width-px', mmToPx(wMm) + 'px');
+      document.documentElement.style.setProperty('--card-height-px', mmToPx(hMm) + 'px');
+      document.documentElement.style.setProperty('--card-radius-px', rPx + 'px');
+    }
+
+    function updateCardBgColor(hex) {
+      document.documentElement.style.setProperty('--card-bg', hex);
+    }
+
+    function setViewSide(side) {
+      activeCardSide = side === 'back' ? 'back' : 'front';
+      const frontWrap = document.getElementById('wrapper-front-card');
+      const backWrap = document.getElementById('wrapper-back-card');
+
+      frontWrap?.classList.toggle('hidden', side === 'back');
+      backWrap?.classList.toggle('hidden', side === 'front');
+
+      ['both', 'front', 'back'].forEach(s => {
+        const btn = document.getElementById(`btn-view-${s}`);
+        if (btn) {
+          btn.className = s === side
+            ? 'px-3.5 py-1.5 bg-blue-600 text-white font-bold rounded-xl transition shadow-md'
+            : 'px-3.5 py-1.5 text-slate-400 hover:text-white font-semibold rounded-xl transition';
+        }
+      });
+    }
+
+    function updateStudioZoom(val) {
+      const numVal = Math.max(50, Math.min(200, parseInt(val, 10) || 115));
+      const zoomFactor = numVal / 100;
+      document.documentElement.style.setProperty('--studio-zoom', zoomFactor);
+      const lbl = document.getElementById('zoom-val-label');
+      if (lbl) lbl.innerText = numVal + '%';
+
+      const baseGap = parseFloat(document.getElementById('input-card-gap')?.value || '56');
+      const effectiveGap = Math.round(baseGap + (zoomFactor > 1 ? (zoomFactor - 1) * 145 : 0));
+      document.documentElement.style.setProperty('--card-gap-px', effectiveGap + 'px');
+    }
+
+    function setStudioZoom(val) {
+      const inp = document.getElementById('input-studio-zoom');
+      if (inp) inp.value = val;
+      updateStudioZoom(val);
+    }
+
+    function updateCardGap(val) {
+      const gapNum = Math.max(16, Math.min(140, parseInt(val, 10) || 56));
+      const lbl = document.getElementById('gap-val-label');
+      if (lbl) lbl.innerText = gapNum + 'px';
+      const zoomVal = document.getElementById('input-studio-zoom')?.value || 115;
+      updateStudioZoom(zoomVal);
+    }
+
+    function setCardGap(val) {
+      const inp = document.getElementById('input-card-gap');
+      if (inp) inp.value = val;
+      updateCardGap(val);
+    }
+
+    function resetToStandardDefaults() {
+      const curPage = projectState.pages.find(p => p.id === projectState.activePageId);
+      if (curPage) {
+        curPage.elements = JSON.parse(JSON.stringify(defaultJamunaElements));
+        elementsState = curPage.elements;
+        selectedElementId = null;
+        renderAllCanvasElements();
+        populateInputsFromState();
+        pushHistory();
+        showToast('Reset to Jamuna Bank defaults');
+      }
+    }
+
+    // ================= PHOTO STUDIO EDITOR =================
+    function openPhotoEditor(elementId = null) {
+      const targetId = elementId || selectedElementId || 'elem-photo-frame';
+      const targetElem = elementsState.find(el => el.id === targetId);
+
+      if (!targetElem || targetElem.type !== 'image') {
+        showToast('Select an image element first', 'error');
+        return;
+      }
+
+      photoEditorState.elementId = targetId;
+      photoEditorState.src = targetElem.src;
+      resetPhotoEditorControls();
+
+      const previewImg = document.getElementById('photo-editor-preview-img');
+      if (previewImg) {
+        previewImg.crossOrigin = 'anonymous';
+        previewImg.src = targetElem.src;
+      }
+      document.getElementById('photo-editor-modal')?.classList.remove('hidden');
+    }
+
+    function closePhotoEditor() {
+      document.getElementById('photo-editor-modal')?.classList.add('hidden');
+    }
+
+    function updatePhotoEditorPreview() {
+      const bright = document.getElementById('slider-photo-bright')?.value || 100;
+      const contrast = document.getElementById('slider-photo-contrast')?.value || 100;
+      const saturate = document.getElementById('slider-photo-saturate')?.value || 100;
+      const blur = document.getElementById('slider-photo-blur')?.value || 0;
+      const zoom = document.getElementById('slider-photo-zoom')?.value || 100;
+      const panX = document.getElementById('slider-photo-pan-x')?.value || 0;
+      const panY = document.getElementById('slider-photo-pan-y')?.value || 0;
+
+      const setText = (id, txt) => {
+        const el = document.getElementById(id);
+        if (el) el.innerText = txt;
+      };
+      setText('lbl-photo-bright', bright + '%');
+      setText('lbl-photo-contrast', contrast + '%');
+      setText('lbl-photo-saturate', saturate + '%');
+      setText('lbl-photo-blur', blur + ' px');
+
+      const img = document.getElementById('photo-editor-preview-img');
+      if (img) {
+        img.style.filter = `brightness(${bright}%) contrast(${contrast}%) saturate(${saturate}%) blur(${blur}px)`;
+        img.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom / 100}) rotate(${photoEditorState.rotate}deg) scaleX(${photoEditorState.flipH}) scaleY(${photoEditorState.flipV})`;
+      }
+    }
+
+    function setPhotoAspect(aspect, activeBtn) {
+      document.querySelectorAll('.photo-asp-btn').forEach(b => {
+        b.className = 'photo-asp-btn p-1.5 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800';
+      });
+      if (activeBtn) activeBtn.className = 'photo-asp-btn p-1.5 bg-indigo-600 text-white rounded-lg text-[10px] font-bold';
+
+      const frame = document.getElementById('photo-editor-crop-frame');
+      if (!frame) return;
+
+      if (aspect === 'original') {
+        frame.style.width = '210px';
+        frame.style.height = '260px';
+        frame.style.borderRadius = '12px';
+      } else if (aspect === '1:1') {
+        frame.style.width = '230px';
+        frame.style.height = '230px';
+        frame.style.borderRadius = '12px';
+      } else if (aspect === '3:4') {
+        frame.style.width = '195px';
+        frame.style.height = '260px';
+        frame.style.borderRadius = '12px';
+      } else if (aspect === 'circle') {
+        frame.style.width = '230px';
+        frame.style.height = '230px';
+        frame.style.borderRadius = '50%';
+      }
+      photoEditorState.aspect = aspect;
+    }
+
+    function setPhotoFilter(filter, activeBtn) {
+      document.querySelectorAll('.photo-flt-btn').forEach(b => {
+        b.className = 'photo-flt-btn px-2.5 py-1 bg-slate-900 border border-slate-700 text-slate-300 rounded-lg text-[10px] font-semibold hover:bg-slate-800';
+      });
+      if (activeBtn) activeBtn.className = 'photo-flt-btn px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-[10px] font-bold';
+
+      const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.value = v;
+      };
+      setVal('slider-photo-bright', 100);
+      setVal('slider-photo-contrast', 100);
+      setVal('slider-photo-saturate', 100);
+      setVal('slider-photo-blur', 0);
+
+      if (filter === 'vivid') {
+        setVal('slider-photo-bright', 108);
+        setVal('slider-photo-contrast', 122);
+        setVal('slider-photo-saturate', 155);
+      } else if (filter === 'warm') {
+        setVal('slider-photo-bright', 106);
+        setVal('slider-photo-contrast', 105);
+        setVal('slider-photo-saturate', 125);
+      } else if (filter === 'vintage') {
+        setVal('slider-photo-bright', 96);
+        setVal('slider-photo-contrast', 88);
+        setVal('slider-photo-saturate', 65);
+      } else if (filter === 'grayscale') {
+        setVal('slider-photo-saturate', 0);
+      } else if (filter === 'bw') {
+        setVal('slider-photo-contrast', 175);
+        setVal('slider-photo-saturate', 0);
+      }
+      updatePhotoEditorPreview();
+    }
+
+    function rotatePhoto(deg) {
+      photoEditorState.rotate = (photoEditorState.rotate + deg) % 360;
+      updatePhotoEditorPreview();
+    }
+
+    function flipPhoto(dir) {
+      if (dir === 'h') photoEditorState.flipH *= -1;
+      if (dir === 'v') photoEditorState.flipV *= -1;
+      updatePhotoEditorPreview();
+    }
+
+    function resetPhotoEditorControls() {
+      photoEditorState.rotate = 0;
+      photoEditorState.flipH = 1;
+      photoEditorState.flipV = 1;
+      const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.value = v;
+      };
+      setVal('slider-photo-bright', 100);
+      setVal('slider-photo-contrast', 100);
+      setVal('slider-photo-saturate', 100);
+      setVal('slider-photo-blur', 0);
+      setVal('slider-photo-zoom', 100);
+      setVal('slider-photo-pan-x', 0);
+      setVal('slider-photo-pan-y', 0);
+      updatePhotoEditorPreview();
+    }
+
+    function applyPhotoEditorChanges() {
+      const targetElem = elementsState.find(el => el.id === photoEditorState.elementId);
+      if (!targetElem) return;
+
+      if (photoEditorState.aspect === 'circle') {
+        targetElem.borderRadius = '50%';
+      }
+
+      const canvas = document.createElement('canvas');
+      const outW = (photoEditorState.aspect === '1:1' || photoEditorState.aspect === 'circle') ? 360 : 300;
+      const outH = 360;
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d');
+      const img = document.getElementById('photo-editor-preview-img');
+
+      const zoom = parseFloat(document.getElementById('slider-photo-zoom')?.value || '100') / 100;
+      const panX = parseFloat(document.getElementById('slider-photo-pan-x')?.value || '0') * 1.4;
+      const panY = parseFloat(document.getElementById('slider-photo-pan-y')?.value || '0') * 1.4;
+
+      try {
+        ctx.save();
+        ctx.filter = img?.style.filter || 'none';
+        ctx.translate(outW / 2 + panX, outH / 2 + panY);
+        ctx.rotate((photoEditorState.rotate * Math.PI) / 180);
+        ctx.scale(zoom * photoEditorState.flipH, zoom * photoEditorState.flipV);
+        if (img) ctx.drawImage(img, -outW / 2, -outH / 2, outW, outH);
+        ctx.restore();
+
+        const bakedDataUrl = canvas.toDataURL('image/png');
+        targetElem.src = bakedDataUrl;
+        if (targetElem.id === 'elem-photo-frame') {
+          const prev = document.getElementById('input-photo-preview');
+          if (prev) prev.src = bakedDataUrl;
+        }
+        syncPageElements();
+        renderAllCanvasElements();
+        pushHistory();
+        closePhotoEditor();
+        showToast('Photo edits applied to card');
+      } catch (err) {
+        syncPageElements();
+        renderAllCanvasElements();
+        closePhotoEditor();
+        showToast('External image CORS restricted pixel export; border mask applied', 'info');
+      }
+    }
+
+    // ================= UPLOADS & SIGNATURE PAD =================
+    function uploadPhotoFrame(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const photoElem = elementsState.find(el => el.id === 'elem-photo-frame');
+        if (photoElem) {
+          photoElem.src = evt.target.result;
+          const prev = document.getElementById('input-photo-preview');
+          if (prev) prev.src = evt.target.result;
+          syncPageElements();
+          renderAllCanvasElements();
+          pushHistory();
+          showToast('Portrait photo updated');
+        } else {
+          addUrlImage(evt.target.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function uploadSigImage(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const sigElem = elementsState.find(el => el.id === 'elem-back-sig-img');
+        if (sigElem) {
+          sigElem.src = evt.target.result;
+          syncPageElements();
+          renderAllCanvasElements();
+          pushHistory();
+          showToast('Signature image updated');
+        } else {
+          addUrlImage(evt.target.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function uploadCustomImage(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => addUrlImage(evt.target.result);
+      reader.readAsDataURL(file);
+    }
+
+    let sigCanvas, sigCtx, isSigDrawing = false;
+    function initSignatureCanvas() {
+      sigCanvas = document.getElementById('sig-canvas');
+      if (!sigCanvas) return;
+      sigCtx = sigCanvas.getContext('2d');
+      sigCtx.strokeStyle = '#0f172a';
+      sigCtx.lineWidth = 3;
+      sigCtx.lineCap = 'round';
+
+      function getPos(e) {
+        const rect = sigCanvas.getBoundingClientRect();
+        const scaleX = sigCanvas.width / rect.width;
+        const scaleY = sigCanvas.height / rect.height;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: (clientX - rect.left) * scaleX, y: (clientY - rect.top) * scaleY };
+      }
+
+      sigCanvas.addEventListener('mousedown', (e) => {
+        isSigDrawing = true;
+        const pos = getPos(e);
+        sigCtx.beginPath();
+        sigCtx.moveTo(pos.x, pos.y);
+      });
+      sigCanvas.addEventListener('mousemove', (e) => {
+        if (!isSigDrawing) return;
+        const pos = getPos(e);
+        sigCtx.lineTo(pos.x, pos.y);
+        sigCtx.stroke();
+      });
+      sigCanvas.addEventListener('mouseup', () => { isSigDrawing = false; });
+
+      sigCanvas.addEventListener('touchstart', (e) => {
+        isSigDrawing = true;
+        const pos = getPos(e);
+        sigCtx.beginPath();
+        sigCtx.moveTo(pos.x, pos.y);
+      }, { passive: true });
+      sigCanvas.addEventListener('touchmove', (e) => {
+        if (!isSigDrawing) return;
+        const pos = getPos(e);
+        sigCtx.lineTo(pos.x, pos.y);
+        sigCtx.stroke();
+      }, { passive: true });
+      sigCanvas.addEventListener('touchend', () => { isSigDrawing = false; });
+    }
+
+    function openSignatureModal() {
+      document.getElementById('sig-modal')?.classList.remove('hidden');
+      clearSigCanvas();
+    }
+
+    function closeSignatureModal() {
+      document.getElementById('sig-modal')?.classList.add('hidden');
+    }
+
+    function clearSigCanvas() {
+      if (sigCtx && sigCanvas) sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+    }
+
+    function saveCanvasSignature() {
+      if (!sigCanvas) return;
+      const dataUrl = sigCanvas.toDataURL('image/png');
+      const sigElem = elementsState.find(el => el.id === 'elem-back-sig-img');
+      if (sigElem) {
+        sigElem.src = dataUrl;
+        syncPageElements();
+        renderAllCanvasElements();
+        pushHistory();
+        closeSignatureModal();
+        showToast('Signature applied to back card');
+      } else {
+        addUrlImage(dataUrl);
+        closeSignatureModal();
+      }
+    }
+
+    // ================= DRAG-DROP & CLIPBOARD PASTE =================
+    function initDragDropAndPasteEvents() {
+      document.body.addEventListener('dragover', (e) => e.preventDefault());
+      document.body.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer?.files && e.dataTransfer.files[0]) {
+          const file = e.dataTransfer.files[0];
+          if (file.type.startsWith('image/')) {
+            const reader = new FileReader();
+            reader.onload = (evt) => addUrlImage(evt.target.result);
+            reader.readAsDataURL(file);
+          }
+        } else if (e.dataTransfer) {
+          const url = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+          if (url && (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:image/'))) {
+            addUrlImage(url);
+          }
+        }
+      });
+
+      window.addEventListener('paste', (e) => {
+        if (!e.clipboardData) return;
+        const items = e.clipboardData.items;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type.indexOf('image') !== -1) {
+            const blob = items[i].getAsFile();
+            if (blob) {
+              const reader = new FileReader();
+              reader.onload = (evt) => addUrlImage(evt.target.result);
+              reader.readAsDataURL(blob);
+              return;
+            }
+          }
+        }
+        const text = e.clipboardData.getData('text/plain').trim();
+        if (text && (text.startsWith('http://') || text.startsWith('https://')) && /\.(png|jpg|jpeg|svg|webp|gif)(\?.*)?$/i.test(text)) {
+          addUrlImage(text);
+        }
+      });
+    }
+
+    // ================= ICONIFY + FALLBACK SEARCH =================
+    const localCuratedIcons = {
+      bank: [
+        { type: 'icon', class: 'fa-building-columns' },
+        { type: 'icon', class: 'fa-landmark' },
+        { type: 'url', url: 'https://api.iconify.design/ri/bank-fill.svg?color=%230052a5' },
+        { type: 'url', url: 'https://api.iconify.design/mdi/bank-outline.svg?color=%230052a5' }
+      ],
+      id: [
+        { type: 'icon', class: 'fa-id-card' },
+        { type: 'icon', class: 'fa-id-badge' },
+        { type: 'url', url: 'https://api.iconify.design/lucide/contact-2.svg?color=%230052a5' }
+      ],
+      badge: [
+        { type: 'icon', class: 'fa-certificate' },
+        { type: 'icon', class: 'fa-award' },
+        { type: 'url', url: 'https://api.iconify.design/material-symbols/verified.svg?color=%23059669' }
+      ],
+      phone: [
+        { type: 'icon', class: 'fa-phone' },
+        { type: 'icon', class: 'fa-mobile-screen-button' },
+        { type: 'url', url: 'https://api.iconify.design/lucide/phone-call.svg?color=%230052a5' }
+      ],
+      mail: [
+        { type: 'icon', class: 'fa-envelope' },
+        { type: 'icon', class: 'fa-at' },
+        { type: 'url', url: 'https://api.iconify.design/lucide/mail.svg?color=%230052a5' }
+      ],
+      location: [
+        { type: 'icon', class: 'fa-location-dot' },
+        { type: 'icon', class: 'fa-map-pin' },
+        { type: 'url', url: 'https://api.iconify.design/lucide/map-pin.svg?color=%230052a5' }
+      ],
+      shield: [
+        { type: 'icon', class: 'fa-shield' },
+        { type: 'icon', class: 'fa-shield-halved' },
+        { type: 'url', url: 'https://api.iconify.design/lucide/shield-check.svg?color=%230052a5' }
+      ],
+      star: [
+        { type: 'icon', class: 'fa-star' },
+        { type: 'icon', class: 'fa-star-half-stroke' }
+      ],
+      qr: [
+        { type: 'icon', class: 'fa-qrcode' },
+        { type: 'icon', class: 'fa-barcode' },
+        { type: 'url', url: 'https://api.iconify.design/lucide/qr-code.svg?color=%230f172a' }
+      ],
+      user: [
+        { type: 'icon', class: 'fa-user' },
+        { type: 'icon', class: 'fa-user-tie' },
+        { type: 'icon', class: 'fa-user-shield' }
+      ]
+    };
+
+    async function searchOnlineIcons(overrideTag = null) {
+      const qInput = document.getElementById('input-online-icon-query');
+      if (!qInput) return;
+      if (overrideTag) qInput.value = overrideTag;
+      const q = qInput.value.trim().toLowerCase();
+      const container = document.getElementById('online-icons-results');
+      if (!container) return;
+
+      if (!q) {
+        showToast('Type a keyword first', 'info');
+        return;
+      }
+
+      container.innerHTML = `<div class="col-span-4 p-3 text-center text-slate-400 text-xs"><i class="fa-solid fa-spinner animate-spin"></i> Searching "${q}"...</div>`;
+
+      let iconifyResults = [];
+      try {
+        const res = await fetch(`https://api.iconify.design/search?query=${encodeURIComponent(q)}&limit=32`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.icons)) {
+            iconifyResults = data.icons.map(ic => {
+              const parts = ic.split(':');
+              return {
+                type: 'url',
+                url: `https://api.iconify.design/${parts[0]}/${parts[1]}.svg?color=%230052a5`,
+                title: ic
+              };
+            });
+          }
+        }
+      } catch (err) {
+        // Fallback to curated icons when offline
+      }
+
+      let localMatches = [];
+      Object.keys(localCuratedIcons).forEach(key => {
+        if (q.includes(key) || key.includes(q)) {
+          localMatches.push(...localCuratedIcons[key]);
+        }
+      });
+
+      const combined = [...iconifyResults, ...localMatches];
+      if (combined.length > 0) {
+        container.innerHTML = combined.map(item => {
+          if (item.type === 'url') {
+            return `
+              <button onclick="addUrlImage('${item.url}')" title="${item.title || 'Add Symbol'}" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center transition">
+                <img src="${item.url}" alt="icon" class="w-6 h-6 object-contain">
+              </button>
+            `;
+          }
+          return `
+            <button onclick="addIconElement('${item.class}')" title="Add Icon" class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-blue-400 text-lg transition">
+              <i class="fa-solid ${item.class}"></i>
+            </button>
+          `;
+        }).join('');
+        showToast(`Found ${combined.length} icons for "${q}"`);
+      } else {
+        container.innerHTML = `<div class="col-span-4 p-3 text-center text-slate-400 text-xs">No icons found for "${q}". Try bank, id, badge, phone, mail, location, shield, star, qr, or user.</div>`;
+      }
+    }
+
+    // ================= TEMPLATES GALLERY =================
+    const builtInTemplates = [
+      { id: 'tmpl-jamuna', title: 'Jamuna Bank Classic', cat: 'banking', bg: '#fcfbf7', waveMain: '#0052a5', waveSub: '#003775', accent: '#53cbf1', desc: 'Official Jamuna Blue Wave' },
+      { id: 'tmpl-corp', title: 'Modern Corporate Blue', cat: 'corporate', bg: '#f8fafc', waveMain: '#1e40af', waveSub: '#3b82f6', accent: '#93c5fd', desc: 'Clean Corporate ID Layout' },
+      { id: 'tmpl-gold', title: 'Executive Dark Gold', cat: 'executive', bg: '#fffbeb', waveMain: '#1e293b', waveSub: '#b45309', accent: '#fbbf24', desc: 'Executive Slate & Gold' },
+      { id: 'tmpl-minimal', title: 'Minimal White & Emerald', cat: 'minimal', bg: '#ffffff', waveMain: '#065f46', waveSub: '#10b981', accent: '#34d399', desc: 'Crisp White Card Stock' },
+      { id: 'tmpl-vip', title: 'VIP Event Access Pass', cat: 'vip', bg: '#faf5ff', waveMain: '#581c87', waveSub: '#9333ea', accent: '#e9d5ff', desc: 'Event & Pass Badge Style' },
+      { id: 'tmpl-back-wave', title: 'Back Layout — Deep Navy', cat: 'back', bg: '#fcfbf7', waveMain: '#003775', waveSub: '#0052a5', accent: '#38bdf8', desc: 'Back Terms & Helpline Layout' }
+    ];
+
+    function filterTemplates(cat, pillBtn) {
+      currentTemplateFilter = cat;
+      document.querySelectorAll('.tmpl-pill').forEach(p => {
+        p.className = 'tmpl-pill px-2.5 py-1 bg-slate-900 text-slate-300 border border-slate-700 rounded-lg text-[10px] font-semibold hover:bg-slate-800';
+      });
+      if (pillBtn) {
+        pillBtn.className = 'tmpl-pill px-2.5 py-1 bg-blue-600 text-white rounded-lg text-[10px] font-bold';
+      }
+      renderTemplatesGrid();
+    }
+
+    function renderTemplatesGrid() {
+      const container = document.getElementById('templates-grid-container');
+      if (!container) return;
+      const customTmpls = JSON.parse(localStorage.getItem('custom_id_templates') || '[]');
+      const allTmpls = [...builtInTemplates, ...customTmpls];
+      const filtered = currentTemplateFilter === 'all' ? allTmpls : allTmpls.filter(t => t.cat === currentTemplateFilter);
+
+      container.innerHTML = filtered.map(t => `
+        <div class="p-3 bg-slate-950 border border-slate-800 hover:border-blue-500/70 rounded-xl transition space-y-2">
+          <div class="flex items-center justify-between">
+            <div>
+              <h4 class="font-bold text-white text-xs">${t.title}</h4>
+              <p class="text-[10px] text-slate-400">${t.desc || 'Custom Template'}</p>
+            </div>
+            <div class="flex space-x-1">
+              <span class="w-4 h-4 rounded-full border border-slate-700" style="background:${t.waveMain}"></span>
+              <span class="w-4 h-4 rounded-full border border-slate-700" style="background:${t.accent}"></span>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="applyTemplateTheme('${t.id}', false)" class="py-1.5 px-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg text-[10px] transition">
+              Apply to Active Page
+            </button>
+            <button onclick="applyTemplateTheme('${t.id}', true)" class="py-1.5 px-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-bold rounded-lg text-[10px] transition">
+              + Add as New Page
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function applyTemplateTheme(id, asNewPage = false) {
+      const customTmpls = JSON.parse(localStorage.getItem('custom_id_templates') || '[]');
+      const allTmpls = [...builtInTemplates, ...customTmpls];
+      const tmpl = allTmpls.find(t => t.id === id);
+      if (!tmpl) return;
+
+      if (asNewPage) {
+        const newId = 'page-' + Date.now();
+        const pageNum = projectState.pages.length + 1;
+        projectState.pages.push({
+          id: newId,
+          name: `Page ${pageNum} - ${tmpl.title}`,
+          elements: tmpl.elements ? JSON.parse(JSON.stringify(tmpl.elements)) : JSON.parse(JSON.stringify(defaultJamunaElements))
+        });
+        switchActivePage(newId);
+      } else if (tmpl.elements) {
+        const curPage = projectState.pages.find(p => p.id === projectState.activePageId);
+        if (curPage) {
+          curPage.elements = JSON.parse(JSON.stringify(tmpl.elements));
+          elementsState = curPage.elements;
+          renderAllCanvasElements();
+          populateInputsFromState();
+        }
+      }
+
+      updateCardBgColor(tmpl.bg);
+      const bgInp = document.getElementById('input-card-bg-color');
+      if (bgInp) bgInp.value = tmpl.bg;
+
+      document.getElementById('svg-wave-main')?.setAttribute('fill', tmpl.waveMain);
+      document.getElementById('svg-wave-sub')?.setAttribute('fill', tmpl.waveSub);
+      document.getElementById('svg-back-wave-main')?.setAttribute('fill', tmpl.waveMain);
+      document.getElementById('svg-back-wave-sub')?.setAttribute('fill', tmpl.waveSub);
+
+      const logo1 = elementsState.find(el => el.id === 'elem-logo1');
+      const backLogo1 = elementsState.find(el => el.id === 'elem-back-footer-logo1');
+      if (logo1) logo1.color = tmpl.accent;
+      if (backLogo1) backLogo1.color = tmpl.accent;
+
+      syncPageElements();
+      renderAllCanvasElements();
+      pushHistory();
+      showToast(asNewPage ? `Added new page with "${tmpl.title}"` : `Applied "${tmpl.title}"`);
+    }
+
+    function saveCurrentPageAsTemplate() {
+      const input = document.getElementById('input-custom-tmpl-title');
+      const title = input?.value.trim() || '';
+      if (!title) {
+        showToast('Enter a template name first', 'error');
+        return;
+      }
+      const customTmpls = JSON.parse(localStorage.getItem('custom_id_templates') || '[]');
+      customTmpls.push({
+        id: 'custom-tmpl-' + Date.now(),
+        title: title,
+        cat: 'corporate',
+        bg: document.getElementById('input-card-bg-color')?.value || '#fcfbf7',
+        waveMain: document.getElementById('svg-wave-main')?.getAttribute('fill') || '#0052a5',
+        accent: '#53cbf1',
+        desc: 'Saved Custom Layout',
+        elements: JSON.parse(JSON.stringify(elementsState))
+      });
+      localStorage.setItem('custom_id_templates', JSON.stringify(customTmpls));
+      if (input) input.value = '';
+      renderTemplatesGrid();
+      showToast(`Saved template "${title}"`);
+    }
+
+    function filterSymbolLibrary(query) {
+      const q = query.trim().toLowerCase();
+      document.querySelectorAll('.symbol-sec').forEach(sec => {
+        const text = sec.innerText.toLowerCase();
+        sec.style.display = text.includes(q) ? 'block' : 'none';
+      });
+    }
+
+    // ================= PNG & PDF EXPORTS =================
+    async function exportPNG() {
+      deselectAll();
+      showToast('Exporting High-Res PNG...');
+      const prevZoom = document.getElementById('input-studio-zoom')?.value || 115;
+      setStudioZoom(100);
+
+      await new Promise(r => setTimeout(r, 150));
+      const target = document.getElementById('print-area-target');
+      try {
+        const canvas = await html2canvas(target, { scale: 4, useCORS: true, backgroundColor: '#ffffff' });
+        const link = document.createElement('a');
+        link.download = `${projectState.title.replace(/\s+/g, '_')}_CR80.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('PNG exported');
+      } catch (err) {
+        showToast('PNG export error', 'error');
+      } finally {
+        setStudioZoom(prevZoom);
+      }
+    }
+
+    async function exportPDF() {
+      deselectAll();
+      showToast('Exporting CR-80 PDF...');
+      const prevZoom = document.getElementById('input-studio-zoom')?.value || 115;
+      setStudioZoom(100);
+
+      await new Promise(r => setTimeout(r, 150));
+      try {
+        const { jsPDF } = window.jspdf;
+        const wMm = parseFloat(document.getElementById('input-card-mm-w')?.value) || 54;
+        const hMm = parseFloat(document.getElementById('input-card-mm-h')?.value) || 85.6;
+
+        const pdf = new jsPDF({
+          orientation: wMm > hMm ? 'landscape' : 'portrait',
+          unit: 'mm',
+          format: [wMm, hMm]
+        });
+
+        const frontEl = document.getElementById('front-card-canvas');
+        const backEl = document.getElementById('back-card-canvas');
+
+        const frontCanvas = await html2canvas(frontEl, { scale: 4, useCORS: true });
+        pdf.addImage(frontCanvas.toDataURL('image/png'), 'PNG', 0, 0, wMm, hMm);
+
+        pdf.addPage([wMm, hMm], wMm > hMm ? 'landscape' : 'portrait');
+        const backCanvas = await html2canvas(backEl, { scale: 4, useCORS: true });
+        pdf.addImage(backCanvas.toDataURL('image/png'), 'PNG', 0, 0, wMm, hMm);
+
+        pdf.save(`${projectState.title.replace(/\s+/g, '_')}_CR80.pdf`);
+        showToast('2-Page PDF exported');
+      } catch (err) {
+        showToast('PDF export error', 'error');
+      } finally {
+        setStudioZoom(prevZoom);
+      }
+    }
+
+    // ================= TOAST HELPER =================
+    let toastTimer = null;
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-msg');
+      const toastIcon = document.getElementById('toast-icon');
+      if (!toast || !toastMsg || !toastIcon) return;
+
+      toastMsg.innerText = msg;
+      toastIcon.className = type === 'error'
+        ? 'fa-solid fa-circle-exclamation text-red-400 text-base'
+        : (type === 'info' ? 'fa-solid fa-circle-info text-cyan-400 text-base' : 'fa-solid fa-circle-check text-emerald-400 text-base');
+
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4');
+      }, 2500);
+    }
+  </script>
+</body>
+</html>
